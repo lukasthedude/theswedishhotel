@@ -6,27 +6,29 @@ import { writeFileSync } from 'node:fs';
 
 const W = 1200;
 const H = 630;
-// px per flag unit: the 114x72 flag becomes about 233x147, leaving generous black around it
+// px per flag unit: the 112x74 flag becomes about 229x151, leaving generous black around it
 const UNIT = 2.04;
-const FIELDS = [
-  [0, 0, 34, 30],
-  [50, 0, 64, 30],
-  [0, 42, 34, 30],
-  [50, 42, 64, 30],
-];
-const ox = (W - 114 * UNIT) / 2;
+// The page's flag (src/flag.ts) in flag units: fields 34 and 64 wide, 30 tall,
+// with both cross bars 14 units. Each size is rounded once and laid out
+// cumulatively, so the two bars come out exactly the same thickness in pixels.
+const [left, bar, right, field] = [34, 14, 64, 30].map((u) => Math.round(u * UNIT));
+const [fw, fh] = [left + bar + right, field + bar + field];
+const ox = Math.round((W - fw) / 2);
 // Same optical lift as the page: 4.5% of the height above true center.
-const oy = (H - 72 * UNIT) / 2 - H * 0.045;
+const oy = Math.round((H - fh) / 2 - H * 0.045);
+const FIELDS = [
+  [ox, oy, left, field],
+  [ox + left + bar, oy, right, field],
+  [ox, oy + field + bar, left, field],
+  [ox + left + bar, oy + field + bar, right, field],
+];
 
 // Greyscale, 8-bit, one filter byte per row.
 const raw = Buffer.alloc((W + 1) * H);
 for (const [x, y, w, h] of FIELDS) {
-  // Round each edge so the fields stay crisp at a fractional scale.
-  const [x0, x1] = [Math.round(ox + x * UNIT), Math.round(ox + (x + w) * UNIT)];
-  const [y0, y1] = [Math.round(oy + y * UNIT), Math.round(oy + (y + h) * UNIT)];
-  for (let py = y0; py < y1; py++) {
+  for (let py = y; py < y + h; py++) {
     const row = py * (W + 1) + 1;
-    raw.fill(255, row + x0, row + x1);
+    raw.fill(255, row + x, row + x + w);
   }
 }
 

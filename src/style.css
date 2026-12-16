@@ -24,13 +24,13 @@ body {
    of the viewport height above center for optical centering. */
 .flag {
   /* px per flag unit. Every field edge is an even number of units, so with a
-     half-pixel unit all edges fall on whole pixels: the flag is 57x36. */
+     half-pixel unit all edges fall on whole pixels: the flag is 56x37 with two 7px bars. */
   --u: 0.5px;
   position: fixed;
   left: 0;
   top: 0;
-  width: calc(114 * var(--u));
-  height: calc(72 * var(--u));
+  width: calc(112 * var(--u));
+  height: calc(74 * var(--u));
 }
 
 .flag-field {
@@ -42,45 +42,9 @@ body {
   background: var(--fg);
 }
 
-/* Intro: the four fields drift in from their outer corners, fading up and
-   settling into place. Fades are long and overlap heavily so the flag flows
-   together rather than appearing block by block.
-   The page holds its plain background for 0.3s before the first field appears. The last
-   field starts 3 x 0.16s later; its settle runs 1.5s, so the motion itself
-   lasts about 2s and the flag is fully in place at 2.28s.
-   Only opacity and transform animate, on their own GPU layers (will-change),
-   so nothing is repainted mid-animation. Fill mode is backwards only: once a
-   field has settled, no animation applies and it is a plain, solid block. */
-.flag-field {
-  --stagger: 0.16s;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-  animation:
-    field-fade 1.3s cubic-bezier(0.33, 1, 0.68, 1) backwards,
-    field-settle 1.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(0.3s + var(--i, 0) * var(--stagger));
-}
-
-@keyframes field-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes field-settle {
-  from {
-    transform: translate3d(calc(var(--dx, 0) * 2.5 * var(--u)), calc(var(--dy, 0) * 2.5 * var(--u)), 0) scale(0.94);
-  }
-  to {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .flag-field {
-    animation: none;
-  }
-}
+/* Intro: played by playIntro() in src/flag.ts. After 0.3s of plain background,
+   each field opens from its corner at the cross outward, at full colour, 0.16s
+   after the one before. Only a pixel-snapped clip-path animates: no opacity,
+   no transform, so the fields are never grey or blurred, and once a field is
+   revealed no animation applies and it is a plain, solid block. Skipped for
+   prefers-reduced-motion. */

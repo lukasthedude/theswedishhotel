@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { createFlag, FLAG_FIELDS, FLAG_LIFT, FLAG_VIEWBOX, placeFlag } from '../src/flag';
+import { createFlag, FLAG_FIELDS, FLAG_LIFT, FLAG_VIEWBOX, INTRO, placeFlag, playIntro, revealKeyframes } from '../src/flag';
 import { followColorScheme, LIGHT_QUERY, syncIcons } from '../src/scheme';
 
 describe('flag', () => {
@@ -31,7 +31,19 @@ describe('flag', () => {
     expect(fields().map((f) => vars(f, '--i')[0])).toEqual(['0', '1', '2', '3']);
   });
 
-  it('drifts each field in from its own outer corner', () => {
+  it('crosses with two bars of exactly the same thickness, slightly thicker than before', () => {
+    const [, , vw, vh] = FLAG_VIEWBOX.split(' ').map(Number);
+    const [tl, tr, bl] = FLAG_FIELDS;
+    const vertical = tr[0] - (tl[0] + tl[2]);
+    const horizontal = bl[1] - (tl[1] + tl[3]);
+    expect(vertical).toBe(horizontal);
+    // The old horizontal bar was 12 units (6px); now 14 (7px), the nearest whole pixel to +10-15%.
+    expect(horizontal).toBe(14);
+    expect(tr[0] + tr[2]).toBe(vw);
+    expect(bl[1] + bl[3]).toBe(vh);
+  });
+
+  it('points each field away from the cross', () => {
     expect(fields().map((f) => vars(f, '--dx', '--dy'))).toEqual([
       ['-1', '-1'],
       ['1', '-1'],
@@ -40,50 +52,74 @@ describe('flag', () => {
     ]);
   });
 
-  it('waits on black, then runs a soft, overlapping intro of about two seconds', () => {
-    const css = readFileSync('src/style.css', 'utf8');
-    const rule = [...css.matchAll(/\.flag-field\s*{([^}]*)}/g)].map((m) => m[1]).find((r) => r.includes('animation'))!;
-    const durations = [...rule.matchAll(/field-\w+ ([\d.]+)s/g)].map((m) => Number(m[1]));
-    const stagger = Number(rule.match(/--stagger: ([\d.]+)s/)![1]);
-    const [, base] = rule.match(/animation-delay: calc\(([\d.]+)s \+ var\(--i, 0\) \* var\(--stagger\)\)/)!.map(Number);
-    // A short beat (about 0.3s) of pure black before the first field starts.
-    expect(base).toBeGreaterThanOrEqual(0.25);
-    expect(base).toBeLessThanOrEqual(0.35);
-    const motion = (FLAG_FIELDS.length - 1) * stagger + Math.max(...durations);
-    expect(motion).toBeGreaterThanOrEqual(1.8);
-    expect(motion).toBeLessThanOrEqual(2.2);
-    // Each field is still fading in when the next one starts.
-    expect(stagger).toBeLessThan(Math.min(...durations) / 2);
+  it('waits 0.3s, then opens the fields one after another in under two seconds', () => {
+    expect(INTRO.delay).toBe(300);
+    const end = INTRO.delay + (FLAG_FIELDS.length - 1) * INTRO.stagger + INTRO.duration;
+    expect(end).toBeGreaterThanOrEqual(1500);
+    expect(end).toBeLessThanOrEqual(2000);
+    // Each field is still opening when the next one starts.
+    expect(INTRO.stagger).toBeLessThan(INTRO.duration / 2);
   });
 
-  it('animates only opacity and transform on GPU layers, and leaves nothing applied at rest', () => {
-    const css = readFileSync('src/style.css', 'utf8');
-    expect(css).not.toMatch(/filter/);
-    expect(css).toMatch(/will-change: transform, opacity;/);
-    const fills = [...css.matchAll(/field-\w+ [\d.]+s cubic-bezier\([^)]*\) (\w+)/g)].map((m) => m[1]);
-    expect(fills).toEqual(['backwards', 'backwards']);
-    // The end keyframes equal the resting style, so nothing jumps when the animation ends.
-    expect(css).toMatch(/to {\s*opacity: 1;\s*}/);
-    expect(css).toMatch(/to {\s*transform: translate3d\(0, 0, 0\) scale\(1\);\s*}/);
+  it('reveals at full colour with a pixel-snapped clip only: no fade, no transform, no grey', () => {
+    for (const dpr of [1, 2, 3]) {
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const frames = revealKeyframes(17, 15, dx, dy, dpr);
+        expect(frames[0].offset).toBe(0);
+        expect(frames.at(-1)).toEqual({ offset: 1, clipPath: 'inset(0px 0px 0px 0px)' });
+        // Starts fully hidden, hiding only the sides away from the cross.
+        const [t, r, b, l] = (frames[0].clipPath as string).match(/[\d.]+(?=px)/g)!.map(Number);
+        expect([t, r, b, l]).toEqual([dy < 0 ? 15 : 0, dx > 0 ? 17 : 0, dy > 0 ? 15 : 0, dx < 0 ? 17 : 0]);
+        let prev = Infinity;
+        for (const f of frames) {
+          expect(Object.keys(f).sort()).toEqual(f.offset === 1 ? ['clipPath', 'offset'] : ['clipPath', 'easing', 'offset']);
+          if (f.offset !== 1) expect(f.easing).toBe('step-end');
+          const insets = (f.clipPath as string).match(/[\d.]+(?=px)/g)!.map(Number);
+          // Every clip edge is on a whole device pixel, and the field only ever grows.
+          for (const v of insets) expect(Number.isInteger(Math.round(v * dpr * 1e6) / 1e6)).toBe(true);
+          expect(insets[0] + insets[1] + insets[2] + insets[3]).toBeLessThan(prev);
+          prev = insets[0] + insets[1] + insets[2] + insets[3];
+        }
+        // Smooth: one step per device pixel, most of them early (ease-out).
+        expect(frames.length).toBeGreaterThanOrEqual(17 * dpr);
+        expect(frames[Math.floor(frames.length / 2)].offset!).toBeLessThan(0.35);
+      }
+    }
+  });
+
+  it('starts each field after 0.3s plus its stagger, and leaves nothing applied at rest', () => {
+    const flag = createFlag();
+    const calls: { frames: Keyframe[]; opts: KeyframeAnimationOptions }[] = [];
+    flag.querySelectorAll<HTMLElement>('.flag-field').forEach((f) => {
+      f.animate = ((frames: Keyframe[], opts: KeyframeAnimationOptions) => (calls.push({ frames, opts }), {})) as never;
+    });
+    const win = { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) } as unknown as Window;
+    playIntro(flag, win);
+    expect(calls.map((c) => c.opts)).toEqual(
+      [0, 1, 2, 3].map((i) => ({ duration: INTRO.duration, delay: 300 + i * INTRO.stagger, fill: 'backwards' })),
+    );
+    const rules = readFileSync('src/style.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(rules).not.toMatch(/opacity|transform|filter|animation|will-change/);
   });
 
   it('turns the intro off for reduced motion', () => {
-    const css = readFileSync('src/style.css', 'utf8');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*{\s*\.flag-field\s*{\s*animation: none;/);
+    const flag = createFlag();
+    const win = { matchMedia: (q: string) => ({ matches: q === '(prefers-reduced-motion: reduce)' }) } as unknown as Window;
+    expect(playIntro(flag, win)).toEqual([]);
   });
 
   it('places the flag on whole pixels, 4 to 5 percent of the viewport above center', () => {
     expect(FLAG_LIFT).toBeGreaterThanOrEqual(0.04);
     expect(FLAG_LIFT).toBeLessThanOrEqual(0.05);
     const flag = createFlag();
-    Object.defineProperty(flag, 'offsetWidth', { value: 57 });
-    Object.defineProperty(flag, 'offsetHeight', { value: 36 });
+    Object.defineProperty(flag, 'offsetWidth', { value: 56 });
+    Object.defineProperty(flag, 'offsetHeight', { value: 37 });
     for (const [vw, vh] of [[390, 844], [1440, 900], [1281, 719], [375, 667.5]]) {
       placeFlag(flag, vw, vh);
       const [left, top] = [parseFloat(flag.style.left), parseFloat(flag.style.top)];
       expect(Number.isInteger(left) && Number.isInteger(top)).toBe(true);
-      expect(Math.abs(left - (vw - 57) / 2)).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(top - ((vh - 36) / 2 - vh * FLAG_LIFT))).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(left - (vw - 56) / 2)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(top - ((vh - 37) / 2 - vh * FLAG_LIFT))).toBeLessThanOrEqual(0.5);
     }
   });
 
@@ -164,10 +200,17 @@ describe('page', () => {
     const lift = (H - 1 - rows.at(-1)! - rows[0]) / 2 / H;
     expect(lift).toBeGreaterThanOrEqual(0.04);
     expect(lift).toBeLessThanOrEqual(0.05);
-    // ...and is drawn at about 0.85x the previous 274px width, with more black around it.
+    // ...and is drawn about 229px wide, with generous black around it...
     const cols = [...Array(W).keys()].filter((x) => rows.some((y) => raw[y * (W + 1) + 1 + x] === 255));
     expect(cols.at(-1)! - cols[0] + 1).toBeGreaterThanOrEqual(228);
     expect(cols.at(-1)! - cols[0] + 1).toBeLessThanOrEqual(238);
+    // ...with a cross of two equally thick bars.
+    const allCols = [...Array(cols.at(-1)! - cols[0] + 1).keys()].map((k) => cols[0] + k);
+    const blackCols = allCols.filter((x) => !rows.some((y) => raw[y * (W + 1) + 1 + x] === 255));
+    const allRows = [...Array(rows.at(-1)! - rows[0] + 1).keys()].map((k) => rows[0] + k);
+    const gapRows = allRows.filter((y) => !raw.subarray(y * (W + 1) + 1 + cols[0], y * (W + 1) + 2 + cols.at(-1)!).includes(255));
+    expect(blackCols.length).toBe(gapRows.length);
+    expect(blackCols.length).toBeGreaterThan(24);
     const mp4 = readFileSync('public/og-video.mp4');
     expect(mp4.subarray(4, 8).toString()).toBe('ftyp');
     expect(mp4.includes('avc1')).toBe(true);
@@ -243,8 +286,9 @@ describe('favicons', () => {
       );
       expect(crossCol.length).toBeGreaterThanOrEqual(1);
       expect(crossRow.length).toBeGreaterThanOrEqual(1);
-      // Thinner bars than the page flag (16/114 and 12/72 of the flag).
-      expect(crossCol.length / (maxX - minX + 1)).toBeLessThan(16 / 114);
+      // Both bars exactly as thick as each other, and no heavier than the page flag's (14/112).
+      expect(crossCol.length).toBe(crossRow.length);
+      expect(crossCol.length / (maxX - minX + 1)).toBeLessThanOrEqual(14 / 112);
     });
   }
 

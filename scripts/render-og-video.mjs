@@ -1,5 +1,5 @@
 // Renders the intro animation to public/og-video.mp4 (1280x720 H.264, yuv420p),
-// ending on the final flag frame. Steps the real CSS animation frame by frame in
+// ending on the final flag frame. Steps the real intro animation frame by frame in
 // Chrome, so the video always matches the site.
 //
 // Needs playwright-core and an ffmpeg with libx264 (neither is a project dependency);
@@ -22,38 +22,61 @@ const H = 720;
 const FPS = 30;
 const LEAD = 0.2; // seconds of black before the intro
 const HOLD = 1.2; // seconds holding the final flag
-// px per flag unit, about og-image.png's proportion (the flag is about 242x153).
-// Every field edge is rounded to a whole pixel below, so the video stays crisp.
+// px per flag unit, about og-image.png's proportion (the flag is about 238x158).
+// Each size is rounded to whole pixels once and laid out cumulatively, so the
+// video stays crisp and both cross bars are exactly the same thickness.
 const UNIT = 2.125;
-// The page's flag geometry in flag units (src/flag.ts: FLAG_FIELDS, 114x72).
+// The page's flag in flag units (src/flag.ts: fields 34 and 64 wide, 30 tall, 14-unit bars).
+const [left, bar, right, field] = [34, 14, 64, 30].map((u) => Math.round(u * UNIT));
+const [a, b] = [left + bar, field + bar];
 const FIELDS = [
-  [0, 0, 34, 30],
-  [50, 0, 64, 30],
-  [0, 42, 34, 30],
-  [50, 42, 64, 30],
+  [0, 0, left, field],
+  [a, 0, right, field],
+  [0, b, left, field],
+  [a, b, right, field],
 ];
-const px = (units) => Math.round(units * UNIT);
 const snapped =
-  `.flag { --u: ${UNIT}px; width: ${px(114)}px; height: ${px(72)}px; }` +
+  `.flag { --u: ${UNIT}px; width: ${a + right}px; height: ${b + field}px; }` +
   FIELDS.map(
-    ([x, y, w, h], i) =>
-      `.flag-field:nth-child(${i + 1}) { left: ${px(x)}px; top: ${px(y)}px; ` +
-      `width: ${px(x + w) - px(x)}px; height: ${px(y + h) - px(y)}px; }`,
+    ([x, y, w, h], i) => `.flag-field:nth-child(${i + 1}) { left: ${x}px; top: ${y}px; width: ${w}px; height: ${h}px; }`,
   ).join('');
 
 const browser = await chromium.launch(
   process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' },
 );
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, colorScheme: 'dark' });
+// Add the snapped sizes before the page's script runs: the intro computes its
+// pixel-exact keyframes from the fields' sizes when it starts.
+await page.addInitScript((css) => {
+  const add = () => {
+    if (!document.head) return false;
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.append(style);
+    return true;
+  };
+  if (!add()) {
+    const watch = new MutationObserver(() => add() && watch.disconnect());
+    watch.observe(document, { childList: true, subtree: true });
+  }
+}, snapped);
+// Pause the intro the moment it is created, so it can be stepped frame by frame
+// from its first frame however long the page takes to settle.
+await page.addInitScript(() => {
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...args) {
+    const anim = animate.apply(this, args);
+    anim.pause();
+    return anim;
+  };
+});
 await page.goto(URL_);
 await page.waitForSelector('.flag-field');
-await page.addStyleTag({ content: snapped });
-// Let the ResizeObserver in main.ts re-centre the resized flag on whole pixels.
 await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 const total = await page.evaluate(() => {
   const anims = document.getAnimations();
-  anims.forEach((a) => a.pause());
+  if (!anims.length) throw new Error('no intro animations found');
   return Math.max(...anims.map((a) => a.effect.getComputedTiming().endTime)) / 1000;
 });
 console.log(`intro lasts ${total}s`);
