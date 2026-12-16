@@ -18,8 +18,10 @@ export function createFlag(doc: Document = document): SVGSVGElement {
   FLAG_FIELDS.forEach(([x, y, w, h], i) => {
     const rect = doc.createElementNS(SVG_NS, 'rect');
     rect.setAttribute('class', 'flag-field');
-    // Stagger index for the intro animation (see style.css).
+    // Stagger index and outward drift direction for the intro animation (see style.css).
     rect.style.setProperty('--i', String(i));
+    rect.style.setProperty('--dx', x === 0 ? '-1' : '1');
+    rect.style.setProperty('--dy', y === 0 ? '-1' : '1');
     rect.setAttribute('x', String(x));
     rect.setAttribute('y', String(y));
     rect.setAttribute('width', String(w));
