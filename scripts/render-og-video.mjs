@@ -22,9 +22,24 @@ const H = 720;
 const FPS = 30;
 const LEAD = 0.2; // seconds of black before the intro
 const HOLD = 1.2; // seconds holding the final flag
-// px per flag unit. og-image.png's proportion would be 2.56; 2.5 keeps every field
-// edge on a whole pixel (the flag is 285x180), so the video stays crisp too.
-const UNIT = 2.5;
+// px per flag unit, about og-image.png's proportion (the flag is about 242x153).
+// Every field edge is rounded to a whole pixel below, so the video stays crisp.
+const UNIT = 2.125;
+// The page's flag geometry in flag units (src/flag.ts: FLAG_FIELDS, 114x72).
+const FIELDS = [
+  [0, 0, 34, 30],
+  [50, 0, 64, 30],
+  [0, 42, 34, 30],
+  [50, 42, 64, 30],
+];
+const px = (units) => Math.round(units * UNIT);
+const snapped =
+  `.flag { --u: ${UNIT}px; width: ${px(114)}px; height: ${px(72)}px; }` +
+  FIELDS.map(
+    ([x, y, w, h], i) =>
+      `.flag-field:nth-child(${i + 1}) { left: ${px(x)}px; top: ${px(y)}px; ` +
+      `width: ${px(x + w) - px(x)}px; height: ${px(y + h) - px(y)}px; }`,
+  ).join('');
 
 const browser = await chromium.launch(
   process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' },
@@ -32,8 +47,8 @@ const browser = await chromium.launch(
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, colorScheme: 'dark' });
 await page.goto(URL_);
 await page.waitForSelector('.flag-field');
-await page.addStyleTag({ content: `.flag { --u: ${UNIT}px; }` });
-// Let the ResizeObserver in main.ts re-centre the bigger flag on whole pixels.
+await page.addStyleTag({ content: snapped });
+// Let the ResizeObserver in main.ts re-centre the resized flag on whole pixels.
 await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 const total = await page.evaluate(() => {

@@ -6,8 +6,8 @@ import { writeFileSync } from 'node:fs';
 
 const W = 1200;
 const H = 630;
-// px per flag unit: the 114x72 flag becomes about 274x173, leaving generous black around it
-const UNIT = 2.4;
+// px per flag unit: the 114x72 flag becomes about 233x147, leaving generous black around it
+const UNIT = 2.04;
 const FIELDS = [
   [0, 0, 34, 30],
   [50, 0, 64, 30],
