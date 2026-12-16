@@ -35,10 +35,11 @@ const FIELDS = [
   [0, b, left, field],
   [a, b, right, field],
 ];
+// Prefixed with html so they outrank the site's own rules, which load later.
 const snapped =
-  `.flag { --u: ${UNIT}px; width: ${a + right}px; height: ${b + field}px; }` +
+  `html .flag { --u: ${UNIT}px; width: ${a + right}px; height: ${b + field}px; }` +
   FIELDS.map(
-    ([x, y, w, h], i) => `.flag-field:nth-child(${i + 1}) { left: ${x}px; top: ${y}px; width: ${w}px; height: ${h}px; }`,
+    ([x, y, w, h], i) => `html .flag-field:nth-child(${i + 1}) { left: ${x}px; top: ${y}px; width: ${w}px; height: ${h}px; }`,
   ).join('');
 
 const browser = await chromium.launch(

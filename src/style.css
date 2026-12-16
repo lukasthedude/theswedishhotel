@@ -43,8 +43,7 @@ body {
 }
 
 /* Intro: played by playIntro() in src/flag.ts. After 0.3s of plain background,
-   each field opens from its corner at the cross outward, at full colour, 0.16s
-   after the one before. Only a pixel-snapped clip-path animates: no opacity,
-   no transform, so the fields are never grey or blurred, and once a field is
-   revealed no animation applies and it is a plain, solid block. Skipped for
-   prefers-reduced-motion. */
+   the whole flag opens from its centre in one 0.9s ease-out reveal, at full
+   colour. Only a pixel-snapped clip-path animates: no opacity, no transform, no
+   blur and no stagger, so the flag is never grey and nothing moves. At rest no
+   animation applies. Skipped for prefers-reduced-motion. */

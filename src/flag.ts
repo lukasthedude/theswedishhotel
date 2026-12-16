@@ -14,12 +14,12 @@ export const FLAG_FIELDS: ReadonlyArray<readonly [x: number, y: number, w: numbe
 export const FLAG_LIFT = 0.045;
 
 /**
- * Intro timing, in milliseconds. The page holds its plain background for DELAY,
- * then each field is revealed over DURATION, the next one STAGGER later.
+ * Intro timing, in milliseconds: the page holds its plain background for DELAY,
+ * then the whole flag is revealed at once over DURATION.
  */
-export const INTRO = { delay: 300, stagger: 160, duration: 1100 } as const;
+export const INTRO = { delay: 300, duration: 900 } as const;
 
-/** Ease-out (cubic): quick at first, settling softly. */
+/** Gentle ease-out (cubic): opens quickly, then settles softly. */
 export const introEase = (p: number): number => 1 - (1 - p) ** 3;
 
 /**
@@ -32,19 +32,10 @@ export function createFlag(doc: Document = document): HTMLElement {
   flag.className = 'flag';
   flag.setAttribute('role', 'img');
   flag.setAttribute('aria-label', 'The Swedish Hotel');
-  FLAG_FIELDS.forEach(([x, y, w, h], i) => {
+  FLAG_FIELDS.forEach(([x, y, w, h]) => {
     const field = doc.createElement('span');
     field.className = 'flag-field';
-    const vars = {
-      '--x': x,
-      '--y': y,
-      '--w': w,
-      '--h': h,
-      // Stagger index and the direction away from the cross (see playIntro).
-      '--i': i,
-      '--dx': x === 0 ? -1 : 1,
-      '--dy': y === 0 ? -1 : 1,
-    };
+    const vars = { '--x': x, '--y': y, '--w': w, '--h': h };
     for (const [name, value] of Object.entries(vars)) field.style.setProperty(name, String(value));
     flag.appendChild(field);
   });
@@ -52,18 +43,19 @@ export function createFlag(doc: Document = document): HTMLElement {
 }
 
 /**
- * Keyframes that reveal a w x h CSS px field from its corner at the cross outward
- * (dx/dy point away from the cross). The field is always drawn at full colour:
- * only a clip grows, never opacity or a transform, so there are no grey in-between
- * states. Every clip edge sits on a whole device pixel and holds until the next
- * one (step-end), so edges never anti-alias into grey either.
+ * Keyframes that reveal a w x h CSS px flag from its centre outward, all of it at
+ * once. The flag is always drawn at full colour: only a clip grows, never opacity
+ * or a transform, so there are no grey or blurred in-between states and nothing
+ * moves. Every clip edge sits on a whole device pixel and holds until the next one
+ * (step-end), so edges never anti-alias into grey either.
  */
-export function revealKeyframes(w: number, h: number, dx: number, dy: number, dpr = 1, samples = 600): Keyframe[] {
+export function revealKeyframes(w: number, h: number, dpr = 1, samples = 600): Keyframe[] {
   const [W, H] = [Math.round(w * dpr), Math.round(h * dpr)];
-  const clip = (hx: number, hy: number) => {
-    const [x, y] = [`${hx / dpr}px`, `${hy / dpr}px`];
-    // inset(top right bottom left): hide the side away from the cross.
-    return `inset(${dy < 0 ? y : '0px'} ${dx > 0 ? x : '0px'} ${dy > 0 ? y : '0px'} ${dx < 0 ? x : '0px'})`;
+  const px = (v: number) => `${v / dpr}px`;
+  const clip = (hiddenX: number, hiddenY: number) => {
+    const [l, t] = [Math.floor(hiddenX / 2), Math.floor(hiddenY / 2)];
+    // inset(top right bottom left), split evenly around the centre.
+    return `inset(${px(t)} ${px(hiddenX - l)} ${px(hiddenY - t)} ${px(l)})`;
   };
   const frames: Keyframe[] = [];
   let last = '';
@@ -79,22 +71,15 @@ export function revealKeyframes(w: number, h: number, dx: number, dy: number, dp
 }
 
 /**
- * Plays the intro: after a short beat of plain background, the four fields open
- * from the cross outward, one after another. Fill mode is backwards only: a field
- * is hidden while it waits, and once revealed no animation applies, so at rest it
- * is a plain, solid block. Skipped for reduced motion.
+ * Plays the intro: after a short beat of plain background, the whole flag opens
+ * from its centre in one calm reveal. Fill mode is backwards only: the flag is
+ * hidden while it waits, and once revealed no animation applies, so at rest it is
+ * four plain, solid blocks. Skipped for reduced motion.
  */
 export function playIntro(flag: HTMLElement, win: Window = window): Animation[] {
   if (win.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return [];
-  const dpr = win.devicePixelRatio || 1;
-  return [...flag.querySelectorAll<HTMLElement>('.flag-field')].map((field, i) => {
-    const [dx, dy] = ['--dx', '--dy'].map((n) => Number(field.style.getPropertyValue(n)));
-    return field.animate(revealKeyframes(field.offsetWidth, field.offsetHeight, dx, dy, dpr), {
-      duration: INTRO.duration,
-      delay: INTRO.delay + i * INTRO.stagger,
-      fill: 'backwards',
-    });
-  });
+  const frames = revealKeyframes(flag.offsetWidth, flag.offsetHeight, win.devicePixelRatio || 1);
+  return [flag.animate(frames, { duration: INTRO.duration, delay: INTRO.delay, fill: 'backwards' })];
 }
 
 /**
