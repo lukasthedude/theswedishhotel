@@ -57,15 +57,13 @@ describe('flag', () => {
     expect(lift).toBeLessThanOrEqual(5);
   });
 
-  it('matches the static flag and favicon artwork', () => {
+  it('matches the static flag artwork', () => {
     const flagSvg = readFileSync('public/flag.svg', 'utf8');
-    const favicon = readFileSync('public/favicon.svg', 'utf8');
     for (const [x, y, w, h] of FLAG_FIELDS) {
       const attrs = [x ? `x="${x}"` : '', y ? `y="${y}"` : '', `width="${w}"`, `height="${h}"`]
         .filter(Boolean)
         .join(' ');
       expect(flagSvg).toContain(`<rect ${attrs}/>`);
-      expect(favicon).toContain(`<rect ${attrs}/>`);
     }
   });
 });
@@ -75,7 +73,9 @@ describe('page', () => {
 
   it('has the right title and favicon, and no visible brand text', () => {
     expect(html).toContain('<title>The Swedish Hotel</title>');
-    expect(html).toContain('href="/favicon.svg"');
+    for (const icon of ['favicon.ico', 'favicon.svg', 'favicon-32.png', 'favicon-16.png', 'apple-touch-icon.png']) {
+      expect(html).toMatch(new RegExp(`href="/${icon.replace('.', '\\.')}\\?v=\\d+"`));
+    }
     const body = html.slice(html.indexOf('<body>'));
     expect(body).not.toMatch(/Swedish Hotel/);
   });
@@ -122,5 +122,83 @@ describe('page', () => {
 
   it('ships a CNAME for the custom domain', () => {
     expect(readFileSync('public/CNAME', 'utf8').trim()).toBe('theswedishhotel.com');
+  });
+});
+
+// Decodes the RGBA PNGs written by scripts/make-favicons.mjs (filter type 0 rows).
+const decodeIcon = (png: Buffer) => {
+  const size = png.readUInt32BE(16);
+  expect(png.readUInt32BE(20)).toBe(size);
+  const idat: Buffer[] = [];
+  for (let at = 8; at < png.length; ) {
+    const len = png.readUInt32BE(at);
+    if (png.subarray(at + 4, at + 8).toString() === 'IDAT') idat.push(png.subarray(at + 8, at + 8 + len));
+    at += len + 12;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const px = (x: number, y: number) => [...raw.subarray(y * (size * 4 + 1) + 1 + x * 4, y * (size * 4 + 1) + 5 + x * 4)];
+  return { size, px };
+};
+
+describe('favicons', () => {
+  const icons: Record<string, Buffer> = {
+    16: readFileSync('public/favicon-16.png'),
+    32: readFileSync('public/favicon-32.png'),
+    180: readFileSync('public/apple-touch-icon.png'),
+  };
+  const ico = readFileSync('public/favicon.ico');
+  const sizes = [...Array(ico.readUInt16LE(4)).keys()].map((i) => ico[6 + 16 * i]);
+  sizes.forEach((size, i) => {
+    const off = ico.readUInt32LE(6 + 16 * i + 12);
+    icons[`ico ${size}`] = ico.subarray(off, off + ico.readUInt32LE(6 + 16 * i + 8));
+  });
+
+  it('bundles 16, 32 and 48 px images in favicon.ico', () => {
+    expect([ico.readUInt16LE(0), ico.readUInt16LE(2)]).toEqual([0, 1]);
+    expect(sizes).toEqual([16, 32, 48]);
+  });
+
+  for (const [name, png] of Object.entries(icons)) {
+    it(`${name}: crisp white flag with a generous black margin and a clear cross`, () => {
+      const { size, px } = decodeIcon(png);
+      const white: [number, number][] = [];
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const [r, g, b, a] = px(x, y);
+          expect(a).toBe(255); // square, opaque tile: no rounded corners
+          expect(r === g && g === b && (r === 0 || r === 255)).toBe(true); // crisp, no grey edges
+          if (r === 255) white.push([x, y]);
+        }
+      }
+      const xs = white.map(([x]) => x);
+      const ys = white.map(([, y]) => y);
+      const [left, right] = [Math.min(...xs), size - 1 - Math.max(...xs)];
+      const [top, bottom] = [Math.min(...ys), size - 1 - Math.max(...ys)];
+      for (const margin of [left, right]) {
+        expect(margin / size).toBeGreaterThanOrEqual(0.25);
+        expect(margin / size).toBeLessThanOrEqual(0.3);
+      }
+      expect(Math.min(top, bottom) / size).toBeGreaterThanOrEqual(0.3);
+      // Four separate fields: one black column and one black row cross the flag.
+      const crossCol = [...Array(size).keys()].filter(
+        (x) => x > Math.min(...xs) && x < Math.max(...xs) && !white.some(([wx]) => wx === x),
+      );
+      const crossRow = [...Array(size).keys()].filter(
+        (y) => y > Math.min(...ys) && y < Math.max(...ys) && !white.some(([, wy]) => wy === y),
+      );
+      expect(crossCol.length).toBeGreaterThanOrEqual(1);
+      expect(crossRow.length).toBeGreaterThanOrEqual(1);
+      // Thinner bars than the page flag (16/114 and 12/72 of the flag).
+      expect(crossCol.length / (Math.max(...xs) - Math.min(...xs) + 1)).toBeLessThan(16 / 114);
+    });
+  }
+
+  it('draws the SVG icon on the same crisp black square', () => {
+    const svg = readFileSync('public/favicon.svg', 'utf8');
+    expect(svg).toContain('viewBox="0 0 32 32"');
+    expect(svg).toContain('shape-rendering="crispEdges"');
+    expect(svg).toContain('<rect width="32" height="32" fill="#000"/>');
+    expect(svg).not.toContain('rx=');
+    expect(svg.match(/<rect x=/g)).toHaveLength(4);
   });
 });
