@@ -29,7 +29,7 @@ const UNIT = 2.5;
 const browser = await chromium.launch(
   process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' },
 );
-const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, colorScheme: 'dark' });
 await page.goto(URL_);
 await page.waitForSelector('.flag-field');
 await page.addStyleTag({ content: `.flag { --u: ${UNIT}px; }` });

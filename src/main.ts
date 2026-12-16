@@ -1,5 +1,8 @@
 import './style.css';
 import { createFlag, placeFlag } from './flag';
+import { followColorScheme } from './scheme';
+
+followColorScheme();
 
 const flag = createFlag();
 document.querySelector<HTMLElement>('#app')!.appendChild(flag);

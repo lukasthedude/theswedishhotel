@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { createFlag, FLAG_FIELDS, FLAG_LIFT, FLAG_VIEWBOX, placeFlag } from '../src/flag';
+import { followColorScheme, LIGHT_QUERY, syncIcons } from '../src/scheme';
 
 describe('flag', () => {
   const fields = () => [...createFlag().querySelectorAll<HTMLElement>('.flag-field')];
@@ -102,11 +103,34 @@ describe('page', () => {
 
   it('has the right title and favicon, and no visible brand text', () => {
     expect(html).toContain('<title>The Swedish Hotel</title>');
-    for (const icon of ['favicon.ico', 'favicon.svg', 'favicon-32.png', 'favicon-16.png', 'apple-touch-icon.png']) {
+    for (const icon of [
+      'favicon.ico',
+      'favicon.svg',
+      'favicon-32.png',
+      'favicon-16.png',
+      'apple-touch-icon.png',
+      'favicon-light.ico',
+      'favicon-light-32.png',
+      'favicon-light-16.png',
+      'apple-touch-icon-light.png',
+    ]) {
       expect(html).toMatch(new RegExp(`href="/${icon.replace('.', '\\.')}\\?v=\\d+"`));
     }
     const body = html.slice(html.indexOf('<body>'));
     expect(body).not.toMatch(/Swedish Hotel/);
+  });
+
+  it('follows the device appearance: theme colours and icons for dark and light', () => {
+    expect(html).toContain('<meta name="color-scheme" content="dark light" />');
+    expect(html).toContain('<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />');
+    expect(html).toContain('<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />');
+    const links = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*>/g)].map(([l]) => l);
+    for (const link of links) {
+      if (link.includes('favicon.svg')) expect(link).not.toContain('media=');
+      else if (link.includes('-light')) expect(link).toContain('media="(prefers-color-scheme: light)"');
+      else expect(link).toContain('media="(prefers-color-scheme: dark)"');
+    }
+    expect(links).toHaveLength(9);
   });
 
   it('has link-preview metadata with absolute https URLs', () => {
@@ -201,33 +225,111 @@ describe('favicons', () => {
       }
       const xs = white.map(([x]) => x);
       const ys = white.map(([, y]) => y);
-      const [left, right] = [Math.min(...xs), size - 1 - Math.max(...xs)];
-      const [top, bottom] = [Math.min(...ys), size - 1 - Math.max(...ys)];
+      const [minX, maxX, minY, maxY] = [Math.min(...new Set(xs)), Math.max(...new Set(xs)), Math.min(...new Set(ys)), Math.max(...new Set(ys))];
+      const [left, right] = [minX, size - 1 - maxX];
+      const [top, bottom] = [minY, size - 1 - maxY];
       for (const margin of [left, right]) {
         expect(margin / size).toBeGreaterThanOrEqual(0.25);
         expect(margin / size).toBeLessThanOrEqual(0.3);
       }
       expect(Math.min(top, bottom) / size).toBeGreaterThanOrEqual(0.3);
       // Four separate fields: one black column and one black row cross the flag.
+      const [whiteCols, whiteRows] = [new Set(xs), new Set(ys)];
       const crossCol = [...Array(size).keys()].filter(
-        (x) => x > Math.min(...xs) && x < Math.max(...xs) && !white.some(([wx]) => wx === x),
+        (x) => x > Math.min(...whiteCols) && x < Math.max(...whiteCols) && !whiteCols.has(x),
       );
       const crossRow = [...Array(size).keys()].filter(
-        (y) => y > Math.min(...ys) && y < Math.max(...ys) && !white.some(([, wy]) => wy === y),
+        (y) => y > Math.min(...whiteRows) && y < Math.max(...whiteRows) && !whiteRows.has(y),
       );
       expect(crossCol.length).toBeGreaterThanOrEqual(1);
       expect(crossRow.length).toBeGreaterThanOrEqual(1);
       // Thinner bars than the page flag (16/114 and 12/72 of the flag).
-      expect(crossCol.length / (Math.max(...xs) - Math.min(...xs) + 1)).toBeLessThan(16 / 114);
+      expect(crossCol.length / (maxX - minX + 1)).toBeLessThan(16 / 114);
     });
   }
+
+  const light: Record<string, Buffer> = {
+    16: readFileSync('public/favicon-light-16.png'),
+    32: readFileSync('public/favicon-light-32.png'),
+    180: readFileSync('public/apple-touch-icon-light.png'),
+  };
+  const lightIco = readFileSync('public/favicon-light.ico');
+  sizes.forEach((size, i) => {
+    const off = lightIco.readUInt32LE(6 + 16 * i + 12);
+    light[`ico ${size}`] = lightIco.subarray(off, off + lightIco.readUInt32LE(6 + 16 * i + 8));
+  });
+
+  for (const name of Object.keys(icons)) {
+    it(`${name} light: the exact inverse, a black flag on a white tile`, () => {
+      const dark = decodeIcon(icons[name]);
+      const inv = decodeIcon(light[name]);
+      expect(inv.size).toBe(dark.size);
+      for (let y = 0; y < dark.size; y++) {
+        for (let x = 0; x < dark.size; x++) {
+          const [r, g, b, a] = dark.px(x, y);
+          expect(inv.px(x, y)).toEqual([255 - r, 255 - g, 255 - b, a]);
+        }
+      }
+    });
+  }
+
+  it('switches the SVG icon to black on white in light mode', () => {
+    const svg = readFileSync('public/favicon.svg', 'utf8');
+    expect(svg).toContain('@media (prefers-color-scheme: light){.t{fill:#fff}.f{fill:#000}}');
+    expect(svg).toContain('<rect class="t" width="32" height="32"');
+    expect(svg).toContain('<g class="f"');
+  });
 
   it('draws the SVG icon on the same crisp black square', () => {
     const svg = readFileSync('public/favicon.svg', 'utf8');
     expect(svg).toContain('viewBox="0 0 32 32"');
     expect(svg).toContain('shape-rendering="crispEdges"');
-    expect(svg).toContain('<rect width="32" height="32" fill="#000"/>');
+    expect(svg).toContain('width="32" height="32" fill="#000"/>');
     expect(svg).not.toContain('rx=');
     expect(svg.match(/<rect x=/g)).toHaveLength(4);
+  });
+});
+
+describe('light mode', () => {
+  const css = readFileSync('src/style.css', 'utf8');
+
+  it('inverts only the two colours, keeping the flag and its animation as they are', () => {
+    expect(css).toMatch(/:root\s*{[^}]*--bg: #000;[^}]*--fg: #fff;/);
+    expect(css).toMatch(/@media \(prefers-color-scheme: light\)\s*{\s*:root\s*{\s*--bg: #fff;\s*--fg: #000;\s*}\s*}/);
+    expect(css).toMatch(/body\s*{[^}]*background: var\(--bg\);/);
+    expect(css).toMatch(/\.flag-field\s*{[^}]*background: var\(--fg\);/);
+    const light = css.slice(css.indexOf('@media (prefers-color-scheme: light)'));
+    expect(light.slice(0, light.indexOf('}\n}') + 3)).not.toMatch(/animation|transform|opacity|filter/);
+  });
+
+  const head = () => {
+    document.head.innerHTML = `
+      <link rel="icon" href="/favicon.ico?v=3" media="(prefers-color-scheme: dark)">
+      <link rel="icon" href="/favicon-light.ico?v=3" media="(prefers-color-scheme: light)">
+      <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3">
+      <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" media="(prefers-color-scheme: dark)">
+      <link rel="apple-touch-icon" href="/apple-touch-icon-light.png?v=3" media="(prefers-color-scheme: light)">`;
+    return [...document.head.querySelectorAll<HTMLLinkElement>('link')];
+  };
+  const hrefs = () => [...document.head.querySelectorAll('link')].map((l) => l.getAttribute('href'));
+
+  it('keeps only the icons for the current appearance', () => {
+    const icons = head();
+    syncIcons(document, true, icons);
+    expect(hrefs()).toEqual(['/favicon-light.ico?v=3', '/favicon.svg?v=3&scheme=light', '/apple-touch-icon-light.png?v=3']);
+    syncIcons(document, false, icons);
+    expect(hrefs()).toEqual(['/favicon.ico?v=3', '/favicon.svg?v=3&scheme=dark', '/apple-touch-icon.png?v=3']);
+  });
+
+  it('swaps the icons live when the device setting changes', () => {
+    head();
+    let listener = () => {};
+    const query = { matches: false, addEventListener: (_: string, fn: () => void) => (listener = fn) };
+    const win = { document, matchMedia: (q: string) => (expect(q).toBe(LIGHT_QUERY), query) };
+    followColorScheme(win as unknown as Window);
+    expect(hrefs()[0]).toBe('/favicon.ico?v=3');
+    query.matches = true;
+    listener();
+    expect(hrefs()).toEqual(['/favicon-light.ico?v=3', '/favicon.svg?v=3&scheme=light', '/apple-touch-icon-light.png?v=3']);
   });
 });

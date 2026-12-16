@@ -1,5 +1,7 @@
 // Writes the favicon set: favicon.svg, favicon.ico (16/32/48), favicon-16.png,
-// favicon-32.png and apple-touch-icon.png (180).
+// favicon-32.png and apple-touch-icon.png (180), plus a -light twin of each
+// raster icon for light mode (the exact inverse: black flag on a white tile).
+// favicon.svg switches itself with a prefers-color-scheme media query.
 //   node scripts/make-favicons.mjs
 //
 // Each size is drawn on its own pixel grid: pure black square tile (no rounded
@@ -44,8 +46,8 @@ const chunk = (type, data) => {
   return Buffer.concat([len, body, crc]);
 };
 
-// 8-bit RGBA, fully opaque: black tile, white flag fields.
-const png = (size) => {
+// 8-bit RGBA, fully opaque: black tile with white flag fields, or inverted.
+const png = (size, light = false) => {
   const stride = size * 4 + 1;
   const raw = Buffer.alloc(stride * size);
   for (let py = 0; py < size; py++) {
@@ -53,6 +55,14 @@ const png = (size) => {
   }
   for (const [x, y, w, h] of fields(ICONS[size])) {
     for (let py = y; py < y + h; py++) raw.fill(255, py * stride + 1 + x * 4, py * stride + 1 + (x + w) * 4);
+  }
+  if (light) {
+    for (let py = 0; py < size; py++) {
+      for (let px = 0; px < size; px++) {
+        const at = py * stride + 1 + px * 4;
+        for (let c = 0; c < 3; c++) raw[at + c] = 255 - raw[at + c];
+      }
+    }
   }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
@@ -68,8 +78,8 @@ const png = (size) => {
 };
 
 // ICO with PNG-compressed entries (supported by every current browser and OS).
-const ico = (sizes) => {
-  const images = sizes.map(png);
+const ico = (sizes, light = false) => {
+  const images = sizes.map((size) => png(size, light));
   const header = Buffer.alloc(6 + 16 * sizes.length);
   header.writeUInt16LE(0, 0);
   header.writeUInt16LE(1, 2); // icon
@@ -95,7 +105,8 @@ const svg = () => {
     .join('');
   return (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">' +
-    `<rect width="32" height="32" fill="#000"/><g fill="#fff">${rects}</g></svg>\n`
+    '<style>.t{fill:#000}.f{fill:#fff}@media (prefers-color-scheme: light){.t{fill:#fff}.f{fill:#000}}</style>' +
+    `<rect class="t" width="32" height="32" fill="#000"/><g class="f" fill="#fff">${rects}</g></svg>\n`
   );
 };
 
@@ -105,3 +116,7 @@ writeFileSync(out('favicon.ico'), ico([16, 32, 48]));
 writeFileSync(out('favicon-16.png'), png(16));
 writeFileSync(out('favicon-32.png'), png(32));
 writeFileSync(out('apple-touch-icon.png'), png(180));
+writeFileSync(out('favicon-light.ico'), ico([16, 32, 48], true));
+writeFileSync(out('favicon-light-16.png'), png(16, true));
+writeFileSync(out('favicon-light-32.png'), png(32, true));
+writeFileSync(out('apple-touch-icon-light.png'), png(180, true));
