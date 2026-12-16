@@ -14,7 +14,8 @@ const FIELDS = [
   [50, 42, 64, 30],
 ];
 const ox = (W - 114 * UNIT) / 2;
-const oy = (H - 72 * UNIT) / 2;
+// Same optical lift as the page: 4.5% of the height above true center.
+const oy = Math.round((H - 72 * UNIT) / 2 - H * 0.045);
 
 // Greyscale, 8-bit, one filter byte per row.
 const raw = Buffer.alloc((W + 1) * H);

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { createFlag, FLAG_FIELDS, FLAG_VIEWBOX } from '../src/flag';
 
 describe('flag', () => {
@@ -48,6 +49,14 @@ describe('flag', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*{\s*\.flag-field\s*{\s*animation: none;/);
   });
 
+  it('lifts the flag 4 to 5 percent of the viewport above center', () => {
+    const css = readFileSync('src/style.css', 'utf8');
+    const rule = css.match(/\.flag\s*{([^}]*)}/)![1];
+    const lift = Number(rule.match(/transform: translateY\(-([\d.]+)vh\)/)![1]);
+    expect(lift).toBeGreaterThanOrEqual(4);
+    expect(lift).toBeLessThanOrEqual(5);
+  });
+
   it('matches the static flag and favicon artwork', () => {
     const flagSvg = readFileSync('public/flag.svg', 'utf8');
     const favicon = readFileSync('public/favicon.svg', 'utf8');
@@ -89,6 +98,19 @@ describe('page', () => {
     const png = readFileSync('public/og-image.png');
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    // The flag sits 4 to 5 percent of the height above center, like the page.
+    const [W, H] = [1200, 630];
+    const idat: Buffer[] = [];
+    for (let at = 8; at < png.length; ) {
+      const len = png.readUInt32BE(at);
+      if (png.subarray(at + 4, at + 8).toString() === 'IDAT') idat.push(png.subarray(at + 8, at + 8 + len));
+      at += len + 12;
+    }
+    const raw = inflateSync(Buffer.concat(idat));
+    const rows = [...Array(H).keys()].filter((y) => raw.subarray(y * (W + 1) + 1, (y + 1) * (W + 1)).includes(255));
+    const lift = (H - 1 - rows.at(-1)! - rows[0]) / 2 / H;
+    expect(lift).toBeGreaterThanOrEqual(0.04);
+    expect(lift).toBeLessThanOrEqual(0.05);
     const mp4 = readFileSync('public/og-video.mp4');
     expect(mp4.subarray(4, 8).toString()).toBe('ftyp');
     expect(mp4.includes('avc1')).toBe(true);

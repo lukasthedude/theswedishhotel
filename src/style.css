@@ -18,6 +18,8 @@ body {
   width: 56px;
   height: auto;
   fill: #fff;
+  /* Optical centering: sit slightly above the true middle. */
+  transform: translateY(-4.5vh);
 }
 
 /* Intro: the four fields drift in from their outer corners, fading up from a
