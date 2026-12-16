@@ -1,26 +1,36 @@
-// Writes the favicon set: favicon.svg, favicon.ico (16/32/48), favicon-16.png,
-// favicon-32.png and apple-touch-icon.png (180), plus a -light twin of each
-// raster icon for light mode (the exact inverse: black flag on a white tile).
-// favicon.svg switches itself with a prefers-color-scheme media query.
+// Writes the favicon set, all from one vector design:
+//   favicon.svg                      primary icon, vector, switches itself between
+//                                    dark and light with a prefers-color-scheme query
+//   favicon.ico                      16, 32 and 48 px
+//   favicon-{32,48,96,192,512}.png   sharp PNGs (192 and 512 also feed site.webmanifest)
+//   apple-touch-icon.png             180 px
+// plus a -light twin of each raster icon for light mode (the exact inverse: black
+// flag on a white tile).
 //   node scripts/make-favicons.mjs
 //
-// Each size is drawn on its own pixel grid as a pure square tile (no rounded
-// corners) that the flag fills edge to edge: the four flag fields reach all four
-// sides, so the tile colour shows only as the cross. Both bars are exactly the
-// same thickness, 1/8 of the tile like the page flag's bars are 1/8 of its width
-// (14/112), snapped to whole pixels. The vertical bar keeps the flag's offset
-// toward the hoist (left : right field = 34 : 64) and the horizontal bar sits in
-// the middle, so the edges stay crisp and the cross reads clearly even at 16px.
+// Every size is the same vector shapes as favicon.svg, rasterised straight onto
+// that size's own pixel grid instead of scaling one bitmap: each edge lands on a
+// whole pixel, so there is no smoothing, no grey fringe and no blur at any size.
+// The tile is a pure square (no rounded corners) that the flag fills edge to edge:
+// the four flag fields reach all four sides, so the tile colour shows only as the
+// cross. Both bars are exactly the same thickness, 1/8 of the tile like the page
+// flag's bars are 1/8 of its width (14/112), snapped to an even number of pixels
+// so the horizontal bar sits exactly in the middle. The vertical bar keeps the
+// flag's offset toward the hoist (left : right field = 34 : 64).
 import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 
-// For each tile size: the flag's columns [left, crossStart, crossEnd, right]
-// and rows [top, crossStart, crossEnd, bottom], in whole pixels.
-export const ICONS = {
-  16: { x: [0, 5, 7, 16], y: [0, 7, 9, 16] }, // 2px bars
-  32: { x: [0, 10, 14, 32], y: [0, 14, 18, 32] }, // 4px bars
-  48: { x: [0, 15, 21, 48], y: [0, 21, 27, 48] }, // 6px bars
-  180: { x: [0, 55, 77, 180], y: [0, 79, 101, 180] }, // 22px bars
+export const PNG_SIZES = [32, 48, 96, 192, 512];
+export const ICO_SIZES = [16, 32, 48];
+export const APPLE_SIZE = 180;
+
+// The flag's columns [left, crossStart, crossEnd, right] and rows
+// [top, crossStart, crossEnd, bottom] on a size x size pixel grid.
+export const grid = (size) => {
+  const bar = 2 * Math.round(size / 16);
+  const left = Math.round(((size - bar) * 34) / 98);
+  const top = (size - bar) / 2;
+  return { x: [0, left, left + bar, size], y: [0, top, top + bar, size] };
 };
 
 const fields = ({ x: [x0, a, b, x1], y: [y0, c, d, y1] }) => [
@@ -56,7 +66,7 @@ const png = (size, light = false) => {
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) raw[py * stride + 1 + px * 4 + 3] = 255;
   }
-  for (const [x, y, w, h] of fields(ICONS[size])) {
+  for (const [x, y, w, h] of fields(grid(size))) {
     for (let py = y; py < y + h; py++) raw.fill(255, py * stride + 1 + x * 4, py * stride + 1 + (x + w) * 4);
   }
   if (light) {
@@ -103,7 +113,7 @@ const ico = (sizes, light = false) => {
 
 // The SVG uses the 32px grid, so browsers draw it pixel-exact in tabs.
 const svg = () => {
-  const rects = fields(ICONS[32])
+  const rects = fields(grid(32))
     .map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`)
     .join('');
   return (
@@ -115,11 +125,8 @@ const svg = () => {
 
 const out = (name) => new URL(`../public/${name}`, import.meta.url);
 writeFileSync(out('favicon.svg'), svg());
-writeFileSync(out('favicon.ico'), ico([16, 32, 48]));
-writeFileSync(out('favicon-16.png'), png(16));
-writeFileSync(out('favicon-32.png'), png(32));
-writeFileSync(out('apple-touch-icon.png'), png(180));
-writeFileSync(out('favicon-light.ico'), ico([16, 32, 48], true));
-writeFileSync(out('favicon-light-16.png'), png(16, true));
-writeFileSync(out('favicon-light-32.png'), png(32, true));
-writeFileSync(out('apple-touch-icon-light.png'), png(180, true));
+for (const [suffix, light] of [['', false], ['-light', true]]) {
+  writeFileSync(out(`favicon${suffix}.ico`), ico(ICO_SIZES, light));
+  for (const size of PNG_SIZES) writeFileSync(out(`favicon${suffix}-${size}.png`), png(size, light));
+  writeFileSync(out(`apple-touch-icon${suffix}.png`), png(APPLE_SIZE, light));
+}

@@ -102,18 +102,30 @@ describe('page', () => {
   it('has the right title and favicon, and no visible brand text', () => {
     expect(html).toContain('<title>The Swedish Hotel</title>');
     for (const icon of [
-      'favicon.ico',
       'favicon.svg',
-      'favicon-32.png',
-      'favicon-16.png',
-      'apple-touch-icon.png',
+      'favicon.ico',
       'favicon-light.ico',
-      'favicon-light-32.png',
-      'favicon-light-16.png',
+      ...[32, 48, 96, 192].flatMap((size) => [`favicon-${size}.png`, `favicon-light-${size}.png`]),
+      'apple-touch-icon.png',
       'apple-touch-icon-light.png',
+      'site.webmanifest',
     ]) {
       expect(html).toMatch(new RegExp(`href="/${icon.replace('.', '\\.')}\\?v=\\d+"`));
     }
+    // Every icon the page or the manifest points to exists, with the size it claims.
+    const manifest = JSON.parse(readFileSync('public/site.webmanifest', 'utf8'));
+    expect(manifest.icons.map((i: { sizes: string }) => i.sizes)).toEqual(['192x192', '512x512']);
+    const refs = [
+      ...[...html.matchAll(/<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*>/g)].map(([l]) => [l.match(/href="\/([^"?]+)/)![1], l.match(/sizes="(\d+)x/)?.[1]]),
+      ...manifest.icons.map((i: { src: string; sizes: string }) => [i.src.slice(1).split('?')[0], i.sizes.split('x')[0]]),
+    ];
+    for (const [file, size] of refs) {
+      const data = readFileSync(`public/${file}`);
+      if (file.endsWith('.png')) expect(String(data.readUInt32BE(16))).toBe(size);
+    }
+    // The vector SVG is the primary icon: it fits any size and comes last, so it wins ties.
+    const iconLinks = [...html.matchAll(/<link rel="icon"[^>]*>/g)].map(([l]) => l);
+    expect(iconLinks.at(-1)).toBe('<link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=5" />');
     const body = html.slice(html.indexOf('<body>'));
     expect(body).not.toMatch(/Swedish Hotel/);
   });
@@ -128,7 +140,7 @@ describe('page', () => {
       else if (link.includes('-light')) expect(link).toContain('media="(prefers-color-scheme: light)"');
       else expect(link).toContain('media="(prefers-color-scheme: dark)"');
     }
-    expect(links).toHaveLength(9);
+    expect(links).toHaveLength(13);
   });
 
   it('has link-preview metadata with absolute https URLs', () => {
@@ -199,9 +211,9 @@ const decodeIcon = (png: Buffer) => {
 };
 
 describe('favicons', () => {
+  const SIZES = [32, 48, 96, 192, 512];
   const icons: Record<string, Buffer> = {
-    16: readFileSync('public/favicon-16.png'),
-    32: readFileSync('public/favicon-32.png'),
+    ...Object.fromEntries(SIZES.map((size) => [size, readFileSync(`public/favicon-${size}.png`)])),
     180: readFileSync('public/apple-touch-icon.png'),
   };
   const ico = readFileSync('public/favicon.ico');
@@ -255,8 +267,7 @@ describe('favicons', () => {
   }
 
   const light: Record<string, Buffer> = {
-    16: readFileSync('public/favicon-light-16.png'),
-    32: readFileSync('public/favicon-light-32.png'),
+    ...Object.fromEntries(SIZES.map((size) => [size, readFileSync(`public/favicon-light-${size}.png`)])),
     180: readFileSync('public/apple-touch-icon-light.png'),
   };
   const lightIco = readFileSync('public/favicon-light.ico');
