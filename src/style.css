@@ -5,36 +5,44 @@ body {
   background: #000;
 }
 
-#app {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  min-height: 100dvh;
-}
-
+/* The flag is placed on whole pixels by placeFlag() (src/flag.ts), lifted 4.5%
+   of the viewport height above center for optical centering. */
 .flag {
-  display: block;
-  width: 56px;
-  height: auto;
-  fill: #fff;
-  /* Optical centering: sit slightly above the true middle. */
-  transform: translateY(-4.5vh);
+  /* px per flag unit. Every field edge is an even number of units, so with a
+     half-pixel unit all edges fall on whole pixels: the flag is 57x36. */
+  --u: 0.5px;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: calc(114 * var(--u));
+  height: calc(72 * var(--u));
 }
 
-/* Intro: the four fields drift in from their outer corners, fading up from a
-   slight blur and settling into place. Fades are long and overlap heavily so the
-   flag flows together rather than appearing block by block.
+.flag-field {
+  position: absolute;
+  left: calc(var(--x) * var(--u));
+  top: calc(var(--y) * var(--u));
+  width: calc(var(--w) * var(--u));
+  height: calc(var(--h) * var(--u));
+  background: #fff;
+}
+
+/* Intro: the four fields drift in from their outer corners, fading up and
+   settling into place. Fades are long and overlap heavily so the flag flows
+   together rather than appearing block by block.
    The page holds pure black for 0.3s before the first field appears. The last
    field starts 3 x 0.16s later; its settle runs 1.5s, so the motion itself
-   lasts about 2s and the flag is fully in place at 2.28s. */
+   lasts about 2s and the flag is fully in place at 2.28s.
+   Only opacity and transform animate, on their own GPU layers (will-change),
+   so nothing is repainted mid-animation. Fill mode is backwards only: once a
+   field has settled, no animation applies and it is a plain, solid block. */
 .flag-field {
   --stagger: 0.16s;
-  transform-box: fill-box;
-  transform-origin: center;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
   animation:
-    field-fade 1.3s cubic-bezier(0.33, 1, 0.68, 1) both,
-    field-settle 1.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    field-fade 1.3s cubic-bezier(0.33, 1, 0.68, 1) backwards,
+    field-settle 1.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(0.3s + var(--i, 0) * var(--stagger));
 }
 
@@ -49,12 +57,10 @@ body {
 
 @keyframes field-settle {
   from {
-    filter: blur(2.5px);
-    transform: translate(calc(var(--dx, 0) * 2.5px), calc(var(--dy, 0) * 2.5px)) scale(0.94);
+    transform: translate3d(calc(var(--dx, 0) * 2.5 * var(--u)), calc(var(--dy, 0) * 2.5 * var(--u)), 0) scale(0.94);
   }
   to {
-    filter: blur(0);
-    transform: none;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 

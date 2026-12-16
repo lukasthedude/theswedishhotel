@@ -2,24 +2,36 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { createFlag, FLAG_FIELDS, FLAG_VIEWBOX } from '../src/flag';
+import { createFlag, FLAG_FIELDS, FLAG_LIFT, FLAG_VIEWBOX, placeFlag } from '../src/flag';
 
 describe('flag', () => {
-  it('renders four white fields in the flag viewBox', () => {
-    const svg = createFlag();
-    expect(svg.getAttribute('viewBox')).toBe(FLAG_VIEWBOX);
-    expect(svg.querySelectorAll('rect')).toHaveLength(FLAG_FIELDS.length);
+  const fields = () => [...createFlag().querySelectorAll<HTMLElement>('.flag-field')];
+  const vars = (el: HTMLElement, ...names: string[]) => names.map((n) => el.style.getPropertyValue(n));
+
+  it('renders four solid HTML fields (GPU-composited, unlike SVG children)', () => {
+    const flag = createFlag();
+    expect(flag.tagName).toBe('DIV');
+    expect(flag.getAttribute('role')).toBe('img');
+    expect(flag.querySelectorAll('svg, rect')).toHaveLength(0);
+    expect(fields().map((f) => vars(f, '--x', '--y', '--w', '--h').map(Number))).toEqual(FLAG_FIELDS);
+  });
+
+  it('puts every field edge on a whole pixel', () => {
+    const css = readFileSync('src/style.css', 'utf8');
+    const unit = Number(css.match(/\.flag\s*{[^}]*--u: ([\d.]+)px;/)![1]);
+    const [, , vw, vh] = FLAG_VIEWBOX.split(' ').map(Number);
+    for (const [x, y, w, h] of [...FLAG_FIELDS, [0, 0, vw, vh]]) {
+      for (const edge of [x, y, x + w, y + h]) expect(Number.isInteger(edge * unit)).toBe(true);
+    }
   });
 
   it('staggers the fields in order for the intro animation', () => {
-    const rects = [...createFlag().querySelectorAll('rect')];
-    expect(rects.map((r) => r.getAttribute('class'))).toEqual(FLAG_FIELDS.map(() => 'flag-field'));
-    expect(rects.map((r) => r.style.getPropertyValue('--i'))).toEqual(['0', '1', '2', '3']);
+    expect(fields().map((f) => f.className)).toEqual(FLAG_FIELDS.map(() => 'flag-field'));
+    expect(fields().map((f) => vars(f, '--i')[0])).toEqual(['0', '1', '2', '3']);
   });
 
   it('drifts each field in from its own outer corner', () => {
-    const rects = [...createFlag().querySelectorAll('rect')];
-    expect(rects.map((r) => [r.style.getPropertyValue('--dx'), r.style.getPropertyValue('--dy')])).toEqual([
+    expect(fields().map((f) => vars(f, '--dx', '--dy'))).toEqual([
       ['-1', '-1'],
       ['1', '-1'],
       ['-1', '1'],
@@ -29,7 +41,7 @@ describe('flag', () => {
 
   it('waits on black, then runs a soft, overlapping intro of about two seconds', () => {
     const css = readFileSync('src/style.css', 'utf8');
-    const rule = css.match(/\.flag-field\s*{([^}]*)}/)![1];
+    const rule = [...css.matchAll(/\.flag-field\s*{([^}]*)}/g)].map((m) => m[1]).find((r) => r.includes('animation'))!;
     const durations = [...rule.matchAll(/field-\w+ ([\d.]+)s/g)].map((m) => Number(m[1]));
     const stagger = Number(rule.match(/--stagger: ([\d.]+)s/)![1]);
     const [, base] = rule.match(/animation-delay: calc\(([\d.]+)s \+ var\(--i, 0\) \* var\(--stagger\)\)/)!.map(Number);
@@ -41,7 +53,17 @@ describe('flag', () => {
     expect(motion).toBeLessThanOrEqual(2.2);
     // Each field is still fading in when the next one starts.
     expect(stagger).toBeLessThan(Math.min(...durations) / 2);
-    expect(css).toMatch(/filter: blur\([\d.]+px\)/);
+  });
+
+  it('animates only opacity and transform on GPU layers, and leaves nothing applied at rest', () => {
+    const css = readFileSync('src/style.css', 'utf8');
+    expect(css).not.toMatch(/filter/);
+    expect(css).toMatch(/will-change: transform, opacity;/);
+    const fills = [...css.matchAll(/field-\w+ [\d.]+s cubic-bezier\([^)]*\) (\w+)/g)].map((m) => m[1]);
+    expect(fills).toEqual(['backwards', 'backwards']);
+    // The end keyframes equal the resting style, so nothing jumps when the animation ends.
+    expect(css).toMatch(/to {\s*opacity: 1;\s*}/);
+    expect(css).toMatch(/to {\s*transform: translate3d\(0, 0, 0\) scale\(1\);\s*}/);
   });
 
   it('turns the intro off for reduced motion', () => {
@@ -49,12 +71,19 @@ describe('flag', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*{\s*\.flag-field\s*{\s*animation: none;/);
   });
 
-  it('lifts the flag 4 to 5 percent of the viewport above center', () => {
-    const css = readFileSync('src/style.css', 'utf8');
-    const rule = css.match(/\.flag\s*{([^}]*)}/)![1];
-    const lift = Number(rule.match(/transform: translateY\(-([\d.]+)vh\)/)![1]);
-    expect(lift).toBeGreaterThanOrEqual(4);
-    expect(lift).toBeLessThanOrEqual(5);
+  it('places the flag on whole pixels, 4 to 5 percent of the viewport above center', () => {
+    expect(FLAG_LIFT).toBeGreaterThanOrEqual(0.04);
+    expect(FLAG_LIFT).toBeLessThanOrEqual(0.05);
+    const flag = createFlag();
+    Object.defineProperty(flag, 'offsetWidth', { value: 57 });
+    Object.defineProperty(flag, 'offsetHeight', { value: 36 });
+    for (const [vw, vh] of [[390, 844], [1440, 900], [1281, 719], [375, 667.5]]) {
+      placeFlag(flag, vw, vh);
+      const [left, top] = [parseFloat(flag.style.left), parseFloat(flag.style.top)];
+      expect(Number.isInteger(left) && Number.isInteger(top)).toBe(true);
+      expect(Math.abs(left - (vw - 57) / 2)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(top - ((vh - 36) / 2 - vh * FLAG_LIFT))).toBeLessThanOrEqual(0.5);
+    }
   });
 
   it('matches the static flag artwork', () => {

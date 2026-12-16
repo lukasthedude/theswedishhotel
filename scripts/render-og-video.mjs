@@ -22,15 +22,19 @@ const H = 720;
 const FPS = 30;
 const LEAD = 0.2; // seconds of black before the intro
 const HOLD = 1.2; // seconds holding the final flag
-const FLAG_WIDTH = Math.round(((114 * 2.4) / 1200) * W); // same proportion as og-image.png
+// px per flag unit. og-image.png's proportion would be 2.56; 2.5 keeps every field
+// edge on a whole pixel (the flag is 285x180), so the video stays crisp too.
+const UNIT = 2.5;
 
 const browser = await chromium.launch(
   process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' },
 );
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 await page.goto(URL_);
-await page.addStyleTag({ content: `.flag { width: ${FLAG_WIDTH}px; }` });
 await page.waitForSelector('.flag-field');
+await page.addStyleTag({ content: `.flag { --u: ${UNIT}px; }` });
+// Let the ResizeObserver in main.ts re-centre the bigger flag on whole pixels.
+await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 const total = await page.evaluate(() => {
   const anims = document.getAnimations();
