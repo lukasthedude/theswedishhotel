@@ -20,8 +20,8 @@ const OUT = fileURLToPath(new URL('../public/og-video.mp4', import.meta.url));
 const W = 1280;
 const H = 720;
 const FPS = 30;
-const LEAD = 0.2; // seconds of black before the intro
-const HOLD = 1.2; // seconds holding the final flag
+const LEAD = 0.5; // seconds of black before the intro (plus the intro's own 0.3s pause)
+const HOLD = 3.0; // seconds holding the finished flag before the loop restarts
 // px per flag unit, about og-image.png's proportion (the flag is about 238x158).
 // Each size is rounded to whole pixels once and laid out cumulatively, so the
 // video stays crisp and both cross bars are exactly the same thickness.

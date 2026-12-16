@@ -17,7 +17,7 @@ export const FLAG_LIFT = 0.015;
  * Intro timing: the page holds its plain background for DELAY ms, then the whole
  * flag fades in over DURATION ms with Apple's standard ease-in-out curve.
  */
-export const INTRO = { delay: 300, duration: 600, easing: 'cubic-bezier(0.42, 0, 0.58, 1)' } as const;
+export const INTRO = { delay: 300, duration: 1500, easing: 'cubic-bezier(0.42, 0, 0.58, 1)' } as const;
 
 /** The intro's only keyframes: the whole flag's opacity, nothing else. */
 export const FADE_KEYFRAMES: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];

@@ -43,8 +43,8 @@ describe('flag', () => {
     expect(bl[1] + bl[3]).toBe(vh);
   });
 
-  it('waits 0.3s, then fades the whole flag in over 0.6s with a smooth ease', () => {
-    expect(INTRO).toEqual({ delay: 300, duration: 600, easing: 'cubic-bezier(0.42, 0, 0.58, 1)' });
+  it('waits 0.3s, then fades the whole flag in over 1.5s with a gentle ease', () => {
+    expect(INTRO).toEqual({ delay: 300, duration: 1500, easing: 'cubic-bezier(0.42, 0, 0.58, 1)' });
     // Opacity only, from nothing to fully solid: no transform, scale, blur or colour change.
     expect(FADE_KEYFRAMES).toEqual([{ opacity: 0 }, { opacity: 1 }]);
   });
@@ -58,7 +58,7 @@ describe('flag', () => {
     const win = { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) } as unknown as Window;
     expect(playIntro(flag, win)).toHaveLength(1);
     expect(calls).toEqual([
-      { frames: FADE_KEYFRAMES, opts: { duration: 600, delay: 300, easing: 'cubic-bezier(0.42, 0, 0.58, 1)', fill: 'backwards' } },
+      { frames: FADE_KEYFRAMES, opts: { duration: 1500, delay: 300, easing: 'cubic-bezier(0.42, 0, 0.58, 1)', fill: 'backwards' } },
     ]);
     const rules = readFileSync('src/style.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(rules).not.toMatch(/opacity|transform|filter|animation|will-change|transition/);
