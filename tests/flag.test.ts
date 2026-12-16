@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { createFlag, FLAG_FIELDS, FLAG_LIFT, FLAG_VIEWBOX, INTRO, introEase, placeFlag, playIntro, revealKeyframes } from '../src/flag';
+import { createFlag, FLAG_FIELDS, FLAG_LIFT, FLAG_VIEWBOX, FADE_KEYFRAMES, INTRO, placeFlag, playIntro } from '../src/flag';
 import { followColorScheme, LIGHT_QUERY, syncIcons } from '../src/scheme';
 
 describe('flag', () => {
@@ -43,55 +43,25 @@ describe('flag', () => {
     expect(bl[1] + bl[3]).toBe(vh);
   });
 
-  it('waits 0.3s, then reveals the whole flag in one 0.8 to 1.0s ease-out', () => {
-    expect(INTRO).toEqual({ delay: 300, duration: 900 });
-    expect(introEase(0)).toBe(0);
-    expect(introEase(1)).toBe(1);
-    expect(introEase(0.5)).toBeGreaterThan(0.8);
-  });
-
-  it('reveals at full colour with a pixel-snapped clip from the centre: no fade, no movement, no grey', () => {
-    for (const dpr of [1, 2, 3]) {
-      const [w, h] = [56, 37];
-      const frames = revealKeyframes(w, h, dpr);
-      expect(frames[0].offset).toBe(0);
-      expect(frames.at(-1)).toEqual({ offset: 1, clipPath: 'inset(0px 0px 0px 0px)' });
-      let prev = Infinity;
-      for (const f of frames) {
-        expect(Object.keys(f).sort()).toEqual(f.offset === 1 ? ['clipPath', 'offset'] : ['clipPath', 'easing', 'offset']);
-        if (f.offset !== 1) expect(f.easing).toBe('step-end');
-        const [t, r, b, l] = (f.clipPath as string).match(/[\d.]+(?=px)/g)!.map(Number);
-        // Every clip edge is on a whole device pixel and centred to within one.
-        for (const v of [t, r, b, l]) expect(Number.isInteger(Math.round(v * dpr * 1e6) / 1e6)).toBe(true);
-        expect(Math.abs(r - l) * dpr).toBeLessThanOrEqual(1 + 1e-9);
-        expect(Math.abs(b - t) * dpr).toBeLessThanOrEqual(1 + 1e-9);
-        // The flag only ever grows.
-        expect(t + r + b + l).toBeLessThan(prev);
-        prev = t + r + b + l;
-      }
-      // Starts fully hidden.
-      const [t, r, b, l] = (frames[0].clipPath as string).match(/[\d.]+(?=px)/g)!.map(Number);
-      expect([l + r, t + b]).toEqual([w, h]);
-      // Smooth: one step per device pixel or so, most of them early (ease-out).
-      expect(frames.length).toBeGreaterThanOrEqual((h / 2) * dpr);
-      expect(frames[Math.floor(frames.length / 2)].offset!).toBeLessThan(0.35);
-    }
+  it('waits 0.3s, then fades the whole flag in over 0.6s with a smooth ease', () => {
+    expect(INTRO).toEqual({ delay: 300, duration: 600, easing: 'cubic-bezier(0.42, 0, 0.58, 1)' });
+    // Opacity only, from nothing to fully solid: no transform, scale, blur or colour change.
+    expect(FADE_KEYFRAMES).toEqual([{ opacity: 0 }, { opacity: 1 }]);
   });
 
   it('animates the whole flag once after 0.3s, and leaves nothing applied at rest', () => {
     const flag = createFlag();
-    Object.defineProperty(flag, 'offsetWidth', { value: 56 });
-    Object.defineProperty(flag, 'offsetHeight', { value: 37 });
     const calls: { frames: Keyframe[]; opts: KeyframeAnimationOptions }[] = [];
     const record = (frames: Keyframe[], opts: KeyframeAnimationOptions) => (calls.push({ frames, opts }), {});
     flag.animate = record as never;
     flag.querySelectorAll<HTMLElement>('.flag-field').forEach((f) => (f.animate = (() => calls.push(null!)) as never));
     const win = { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) } as unknown as Window;
     expect(playIntro(flag, win)).toHaveLength(1);
-    expect(calls.map((c) => c.opts)).toEqual([{ duration: 900, delay: 300, fill: 'backwards' }]);
-    expect(calls[0].frames).toEqual(revealKeyframes(56, 37, 2));
+    expect(calls).toEqual([
+      { frames: FADE_KEYFRAMES, opts: { duration: 600, delay: 300, easing: 'cubic-bezier(0.42, 0, 0.58, 1)', fill: 'backwards' } },
+    ]);
     const rules = readFileSync('src/style.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(rules).not.toMatch(/opacity|transform|filter|animation|will-change/);
+    expect(rules).not.toMatch(/opacity|transform|filter|animation|will-change|transition/);
   });
 
   it('turns the intro off for reduced motion', () => {

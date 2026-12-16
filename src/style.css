@@ -43,7 +43,7 @@ body {
 }
 
 /* Intro: played by playIntro() in src/flag.ts. After 0.3s of plain background,
-   the whole flag opens from its centre in one 0.9s ease-out reveal, at full
-   colour. Only a pixel-snapped clip-path animates: no opacity, no transform, no
-   blur and no stagger, so the flag is never grey and nothing moves. At rest no
-   animation applies. Skipped for prefers-reduced-motion. */
+   the whole flag fades in over 0.6s (ease-in-out), drawn in its solid colour
+   throughout. Only the flag's opacity animates: no transform, scale, movement,
+   blur or stagger. At rest no animation applies. Skipped for
+   prefers-reduced-motion. */

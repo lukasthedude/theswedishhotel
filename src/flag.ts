@@ -14,13 +14,13 @@ export const FLAG_FIELDS: ReadonlyArray<readonly [x: number, y: number, w: numbe
 export const FLAG_LIFT = 0.045;
 
 /**
- * Intro timing, in milliseconds: the page holds its plain background for DELAY,
- * then the whole flag is revealed at once over DURATION.
+ * Intro timing: the page holds its plain background for DELAY ms, then the whole
+ * flag fades in over DURATION ms with Apple's standard ease-in-out curve.
  */
-export const INTRO = { delay: 300, duration: 900 } as const;
+export const INTRO = { delay: 300, duration: 600, easing: 'cubic-bezier(0.42, 0, 0.58, 1)' } as const;
 
-/** Gentle ease-out (cubic): opens quickly, then settles softly. */
-export const introEase = (p: number): number => 1 - (1 - p) ** 3;
+/** The intro's only keyframes: the whole flag's opacity, nothing else. */
+export const FADE_KEYFRAMES: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
 
 /**
  * The flag is plain HTML blocks rather than SVG: browsers composite transformed
@@ -43,43 +43,17 @@ export function createFlag(doc: Document = document): HTMLElement {
 }
 
 /**
- * Keyframes that reveal a w x h CSS px flag from its centre outward, all of it at
- * once. The flag is always drawn at full colour: only a clip grows, never opacity
- * or a transform, so there are no grey or blurred in-between states and nothing
- * moves. Every clip edge sits on a whole device pixel and holds until the next one
- * (step-end), so edges never anti-alias into grey either.
- */
-export function revealKeyframes(w: number, h: number, dpr = 1, samples = 600): Keyframe[] {
-  const [W, H] = [Math.round(w * dpr), Math.round(h * dpr)];
-  const px = (v: number) => `${v / dpr}px`;
-  const clip = (hiddenX: number, hiddenY: number) => {
-    const [l, t] = [Math.floor(hiddenX / 2), Math.floor(hiddenY / 2)];
-    // inset(top right bottom left), split evenly around the centre.
-    return `inset(${px(t)} ${px(hiddenX - l)} ${px(hiddenY - t)} ${px(l)})`;
-  };
-  const frames: Keyframe[] = [];
-  let last = '';
-  for (let s = 0; s <= samples; s++) {
-    const p = s / samples;
-    const e = introEase(p);
-    const value = clip(W - Math.round(W * e), H - Math.round(H * e));
-    if (value !== last) frames.push({ offset: p, clipPath: value, easing: 'step-end' });
-    last = value;
-  }
-  frames[frames.length - 1] = { offset: 1, clipPath: clip(0, 0) };
-  return frames;
-}
-
-/**
- * Plays the intro: after a short beat of plain background, the whole flag opens
- * from its centre in one calm reveal. Fill mode is backwards only: the flag is
- * hidden while it waits, and once revealed no animation applies, so at rest it is
- * four plain, solid blocks. Skipped for reduced motion.
+ * Plays the intro: after a short beat of plain background, the whole flag simply
+ * fades in, drawn in its one solid colour (pure white or black) the whole time.
+ * Only the flag element's opacity animates, as one layer: no transform, scale,
+ * movement, blur or stagger. Fill mode is backwards only: the flag is hidden while
+ * it waits, and once in no animation applies, so at rest it is four plain, solid
+ * blocks. Skipped for reduced motion.
  */
 export function playIntro(flag: HTMLElement, win: Window = window): Animation[] {
   if (win.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return [];
-  const frames = revealKeyframes(flag.offsetWidth, flag.offsetHeight, win.devicePixelRatio || 1);
-  return [flag.animate(frames, { duration: INTRO.duration, delay: INTRO.delay, fill: 'backwards' })];
+  const { delay, duration, easing } = INTRO;
+  return [flag.animate(FADE_KEYFRAMES, { duration, delay, easing, fill: 'backwards' })];
 }
 
 /**

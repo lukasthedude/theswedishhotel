@@ -46,8 +46,8 @@ const browser = await chromium.launch(
   process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' },
 );
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, colorScheme: 'dark' });
-// Add the snapped sizes before the page's script runs: the intro computes its
-// pixel-exact keyframes from the fields' sizes when it starts.
+// Add the snapped sizes before the page's script runs, so the flag is laid out
+// at its final size before the intro starts.
 await page.addInitScript((css) => {
   const add = () => {
     if (!document.head) return false;
