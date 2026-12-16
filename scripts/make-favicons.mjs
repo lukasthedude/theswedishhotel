@@ -4,20 +4,23 @@
 // favicon.svg switches itself with a prefers-color-scheme media query.
 //   node scripts/make-favicons.mjs
 //
-// Each size is drawn on its own pixel grid: pure black square tile (no rounded
-// corners), the white flag at about half the tile width (25% black margin on
-// each side), with thin crossing bars of equal thickness snapped to whole
-// pixels, so the edges stay crisp and the cross reads clearly even at 16px.
+// Each size is drawn on its own pixel grid as a pure square tile (no rounded
+// corners) that the flag fills edge to edge: the four flag fields reach all four
+// sides, so the tile colour shows only as the cross. Both bars are exactly the
+// same thickness, 1/8 of the tile like the page flag's bars are 1/8 of its width
+// (14/112), snapped to whole pixels. The vertical bar keeps the flag's offset
+// toward the hoist (left : right field = 34 : 64) and the horizontal bar sits in
+// the middle, so the edges stay crisp and the cross reads clearly even at 16px.
 import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 
 // For each tile size: the flag's columns [left, crossStart, crossEnd, right]
 // and rows [top, crossStart, crossEnd, bottom], in whole pixels.
 export const ICONS = {
-  16: { x: [4, 6, 7, 12], y: [5, 7, 8, 10] }, // 8x5 flag, 1px bars
-  32: { x: [8, 13, 15, 24], y: [11, 15, 17, 21] }, // 16x10 flag, 2px bars
-  48: { x: [12, 19, 22, 36], y: [16, 22, 25, 31] }, // 24x15 flag, 3px bars
-  180: { x: [46, 73, 82, 134], y: [61, 85, 94, 118] }, // 88x57 flag, 9px bars
+  16: { x: [0, 5, 7, 16], y: [0, 7, 9, 16] }, // 2px bars
+  32: { x: [0, 10, 14, 32], y: [0, 14, 18, 32] }, // 4px bars
+  48: { x: [0, 15, 21, 48], y: [0, 21, 27, 48] }, // 6px bars
+  180: { x: [0, 55, 77, 180], y: [0, 79, 101, 180] }, // 22px bars
 };
 
 const fields = ({ x: [x0, a, b, x1], y: [y0, c, d, y1] }) => [

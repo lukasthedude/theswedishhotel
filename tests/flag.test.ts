@@ -247,7 +247,7 @@ describe('favicons', () => {
   });
 
   for (const [name, png] of Object.entries(icons)) {
-    it(`${name}: crisp white flag with a generous black margin and a clear cross`, () => {
+    it(`${name}: crisp white flag filling the tile edge to edge, with a clear cross`, () => {
       const { size, px } = decodeIcon(png);
       const white: [number, number][] = [];
       for (let y = 0; y < size; y++) {
@@ -261,13 +261,9 @@ describe('favicons', () => {
       const xs = white.map(([x]) => x);
       const ys = white.map(([, y]) => y);
       const [minX, maxX, minY, maxY] = [Math.min(...new Set(xs)), Math.max(...new Set(xs)), Math.min(...new Set(ys)), Math.max(...new Set(ys))];
-      const [left, right] = [minX, size - 1 - maxX];
-      const [top, bottom] = [minY, size - 1 - maxY];
-      for (const margin of [left, right]) {
-        expect(margin / size).toBeGreaterThanOrEqual(0.25);
-        expect(margin / size).toBeLessThanOrEqual(0.3);
-      }
-      expect(Math.min(top, bottom) / size).toBeGreaterThanOrEqual(0.3);
+      // Edge to edge: white reaches all four sides, in every corner.
+      expect([minX, maxX, minY, maxY]).toEqual([0, size - 1, 0, size - 1]);
+      for (const [x, y] of [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1]]) expect(px(x, y)[0]).toBe(255);
       // Four separate fields: one black column and one black row cross the flag.
       const [whiteCols, whiteRows] = [new Set(xs), new Set(ys)];
       const crossCol = [...Array(size).keys()].filter(
@@ -280,7 +276,11 @@ describe('favicons', () => {
       expect(crossRow.length).toBeGreaterThanOrEqual(1);
       // Both bars exactly as thick as each other, and no heavier than the page flag's (14/112).
       expect(crossCol.length).toBe(crossRow.length);
-      expect(crossCol.length / (maxX - minX + 1)).toBeLessThanOrEqual(14 / 112);
+      expect(crossCol.length / size).toBeGreaterThanOrEqual(0.12);
+      expect(crossCol.length / size).toBeLessThanOrEqual(14 / 112);
+      // The vertical bar keeps the flag's offset toward the hoist; the horizontal one is centred.
+      expect(crossCol[0]).toBeLessThan(size - 1 - crossCol.at(-1)!);
+      expect(crossRow[0]).toBe(size - 1 - crossRow.at(-1)!);
     });
   }
 
