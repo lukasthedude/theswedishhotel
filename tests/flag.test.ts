@@ -33,9 +33,9 @@ describe('flag', () => {
     const durations = [...rule.matchAll(/field-\w+ ([\d.]+)s/g)].map((m) => Number(m[1]));
     const stagger = Number(rule.match(/--stagger: ([\d.]+)s/)![1]);
     const [, base] = rule.match(/animation-delay: calc\(([\d.]+)s \+ var\(--i, 0\) \* var\(--stagger\)\)/)!.map(Number);
-    // About half a second of pure black before the first field starts.
-    expect(base).toBeGreaterThanOrEqual(0.5);
-    expect(base).toBeLessThanOrEqual(0.7);
+    // A short beat (about 0.3s) of pure black before the first field starts.
+    expect(base).toBeGreaterThanOrEqual(0.25);
+    expect(base).toBeLessThanOrEqual(0.35);
     const motion = (FLAG_FIELDS.length - 1) * stagger + Math.max(...durations);
     expect(motion).toBeGreaterThanOrEqual(1.8);
     expect(motion).toBeLessThanOrEqual(2.2);
