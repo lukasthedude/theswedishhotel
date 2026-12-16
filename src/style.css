@@ -20,7 +20,7 @@ body {
   background: var(--bg);
 }
 
-/* The flag is placed on whole pixels by placeFlag() (src/flag.ts), lifted 4.5%
+/* The flag is placed on whole pixels by placeFlag() (src/flag.ts), lifted 1.5%
    of the viewport height above center for optical centering. */
 .flag {
   /* px per flag unit. Every field edge is an even number of units, so with a

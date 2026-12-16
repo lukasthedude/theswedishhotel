@@ -14,7 +14,7 @@ const UNIT = 2.04;
 const [left, bar, right, field] = [34, 14, 64, 30].map((u) => Math.round(u * UNIT));
 const [fw, fh] = [left + bar + right, field + bar + field];
 const ox = Math.round((W - fw) / 2);
-// Same optical lift as the page: 4.5% of the height above true center.
+// Optical lift: 4.5% of the height above true center (the page itself now uses 1.5%).
 const oy = Math.round((H - fh) / 2 - H * 0.045);
 const FIELDS = [
   [ox, oy, left, field],

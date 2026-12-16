@@ -70,9 +70,9 @@ describe('flag', () => {
     expect(playIntro(flag, win)).toEqual([]);
   });
 
-  it('places the flag on whole pixels, 4 to 5 percent of the viewport above center', () => {
-    expect(FLAG_LIFT).toBeGreaterThanOrEqual(0.04);
-    expect(FLAG_LIFT).toBeLessThanOrEqual(0.05);
+  it('places the flag on whole pixels, 1 to 2 percent of the viewport above center', () => {
+    expect(FLAG_LIFT).toBeGreaterThanOrEqual(0.01);
+    expect(FLAG_LIFT).toBeLessThanOrEqual(0.02);
     const flag = createFlag();
     Object.defineProperty(flag, 'offsetWidth', { value: 56 });
     Object.defineProperty(flag, 'offsetHeight', { value: 37 });
@@ -149,7 +149,7 @@ describe('page', () => {
     const png = readFileSync('public/og-image.png');
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
-    // The flag sits 4 to 5 percent of the height above center, like the page.
+    // The preview image keeps its own 4 to 5 percent lift above center.
     const [W, H] = [1200, 630];
     const idat: Buffer[] = [];
     for (let at = 8; at < png.length; ) {

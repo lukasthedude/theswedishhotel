@@ -11,7 +11,7 @@ export const FLAG_FIELDS: ReadonlyArray<readonly [x: number, y: number, w: numbe
 ];
 
 /** Optical centering: the flag sits this fraction of the viewport height above the middle. */
-export const FLAG_LIFT = 0.045;
+export const FLAG_LIFT = 0.015;
 
 /**
  * Intro timing: the page holds its plain background for DELAY ms, then the whole
