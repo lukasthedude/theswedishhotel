@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { createFlag, FLAG_FIELDS, FLAG_LIFT, FLAG_VIEWBOX, FADE_KEYFRAMES, INTRO, placeFlag, playIntro } from '../src/flag';
 import { followColorScheme, LIGHT_QUERY, syncIcons } from '../src/scheme';
@@ -151,13 +151,12 @@ describe('page', () => {
     expect(meta('og:image')).toBe('https://theswedishhotel.com/og-image.png');
     expect([meta('og:image:width'), meta('og:image:height')]).toEqual(['1200', '630']);
     expect(meta('twitter:card')).toBe('summary_large_image');
-    expect(meta('og:video')).toBe('https://theswedishhotel.com/og-video.mp4');
-    expect(meta('og:video:secure_url')).toBe('https://theswedishhotel.com/og-video.mp4');
-    expect(meta('og:video:type')).toBe('video/mp4');
-    expect([meta('og:video:width'), meta('og:video:height')]).toEqual(['1280', '720']);
+    expect(meta('twitter:image')).toBe('https://theswedishhotel.com/og-image.png');
+    // Static image only: no video preview.
+    expect(html).not.toMatch(/og:video|\.mp4/);
   });
 
-  it('ships the preview image and video those tags point at', () => {
+  it('ships the preview image those tags point at', () => {
     const png = readFileSync('public/og-image.png');
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
@@ -185,9 +184,7 @@ describe('page', () => {
     const gapRows = allRows.filter((y) => !raw.subarray(y * (W + 1) + 1 + cols[0], y * (W + 1) + 2 + cols.at(-1)!).includes(255));
     expect(blackCols.length).toBe(gapRows.length);
     expect(blackCols.length).toBeGreaterThan(24);
-    const mp4 = readFileSync('public/og-video.mp4');
-    expect(mp4.subarray(4, 8).toString()).toBe('ftyp');
-    expect(mp4.includes('avc1')).toBe(true);
+    expect(existsSync('public/og-video.mp4')).toBe(false);
   });
 
   it('ships a CNAME for the custom domain', () => {
