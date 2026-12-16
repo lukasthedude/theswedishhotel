@@ -22,7 +22,7 @@ const H = 720;
 const FPS = 30;
 const LEAD = 0.2; // seconds of black before the intro
 const HOLD = 1.2; // seconds holding the final flag
-const FLAG_WIDTH = Math.round((342 / 1200) * W); // same proportion as og-image.png
+const FLAG_WIDTH = Math.round(((114 * 2.4) / 1200) * W); // same proportion as og-image.png
 
 const browser = await chromium.launch(
   process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' },

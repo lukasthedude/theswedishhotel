@@ -6,7 +6,8 @@ import { writeFileSync } from 'node:fs';
 
 const W = 1200;
 const H = 630;
-const UNIT = 3; // px per flag unit: the 114x72 flag becomes 342x216
+// px per flag unit: the 114x72 flag becomes about 274x173, leaving generous black around it
+const UNIT = 2.4;
 const FIELDS = [
   [0, 0, 34, 30],
   [50, 0, 64, 30],
@@ -15,14 +16,17 @@ const FIELDS = [
 ];
 const ox = (W - 114 * UNIT) / 2;
 // Same optical lift as the page: 4.5% of the height above true center.
-const oy = Math.round((H - 72 * UNIT) / 2 - H * 0.045);
+const oy = (H - 72 * UNIT) / 2 - H * 0.045;
 
 // Greyscale, 8-bit, one filter byte per row.
 const raw = Buffer.alloc((W + 1) * H);
 for (const [x, y, w, h] of FIELDS) {
-  for (let py = oy + y * UNIT; py < oy + (y + h) * UNIT; py++) {
+  // Round each edge so the fields stay crisp at a fractional scale.
+  const [x0, x1] = [Math.round(ox + x * UNIT), Math.round(ox + (x + w) * UNIT)];
+  const [y0, y1] = [Math.round(oy + y * UNIT), Math.round(oy + (y + h) * UNIT)];
+  for (let py = y0; py < y1; py++) {
     const row = py * (W + 1) + 1;
-    raw.fill(255, row + ox + x * UNIT, row + ox + (x + w) * UNIT);
+    raw.fill(255, row + x0, row + x1);
   }
 }
 

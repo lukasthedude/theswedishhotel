@@ -111,6 +111,10 @@ describe('page', () => {
     const lift = (H - 1 - rows.at(-1)! - rows[0]) / 2 / H;
     expect(lift).toBeGreaterThanOrEqual(0.04);
     expect(lift).toBeLessThanOrEqual(0.05);
+    // ...and is drawn at about 0.8x the old 342px width, with more black around it.
+    const cols = [...Array(W).keys()].filter((x) => rows.some((y) => raw[y * (W + 1) + 1 + x] === 255));
+    expect(cols.at(-1)! - cols[0] + 1).toBeGreaterThanOrEqual(270);
+    expect(cols.at(-1)! - cols[0] + 1).toBeLessThanOrEqual(278);
     const mp4 = readFileSync('public/og-video.mp4');
     expect(mp4.subarray(4, 8).toString()).toBe('ftyp');
     expect(mp4.includes('avc1')).toBe(true);
