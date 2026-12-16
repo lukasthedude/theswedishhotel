@@ -15,13 +15,16 @@ export function createFlag(doc: Document = document): SVGSVGElement {
   svg.setAttribute('class', 'flag');
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', 'The Swedish Hotel');
-  for (const [x, y, w, h] of FLAG_FIELDS) {
+  FLAG_FIELDS.forEach(([x, y, w, h], i) => {
     const rect = doc.createElementNS(SVG_NS, 'rect');
+    rect.setAttribute('class', 'flag-field');
+    // Stagger index for the intro animation (see style.css).
+    rect.style.setProperty('--i', String(i));
     rect.setAttribute('x', String(x));
     rect.setAttribute('y', String(y));
     rect.setAttribute('width', String(w));
     rect.setAttribute('height', String(h));
     svg.appendChild(rect);
-  }
+  });
   return svg;
 }

@@ -10,6 +10,17 @@ describe('flag', () => {
     expect(svg.querySelectorAll('rect')).toHaveLength(FLAG_FIELDS.length);
   });
 
+  it('staggers the fields in order for the intro animation', () => {
+    const rects = [...createFlag().querySelectorAll('rect')];
+    expect(rects.map((r) => r.getAttribute('class'))).toEqual(FLAG_FIELDS.map(() => 'flag-field'));
+    expect(rects.map((r) => r.style.getPropertyValue('--i'))).toEqual(['0', '1', '2', '3']);
+  });
+
+  it('turns the intro off for reduced motion', () => {
+    const css = readFileSync('src/style.css', 'utf8');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*{\s*\.flag-field\s*{\s*animation: none;/);
+  });
+
   it('matches the static flag and favicon artwork', () => {
     const flagSvg = readFileSync('public/flag.svg', 'utf8');
     const favicon = readFileSync('public/favicon.svg', 'utf8');
