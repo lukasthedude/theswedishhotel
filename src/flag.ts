@@ -67,3 +67,23 @@ export function placeFlag(flag: HTMLElement, viewWidth: number, viewHeight: numb
   flag.style.left = `${left}px`;
   flag.style.top = `${top}px`;
 }
+
+/**
+ * Press feedback for the flag (see src/flag-press.css): it gets `is-pressed` while
+ * a mouse button or finger is down on it, and springs back on release. A class
+ * rather than :active, which iOS Safari doesn't apply reliably on touch.
+ * Returns a function that detaches the listeners.
+ */
+export function attachPress(flag: HTMLElement): () => void {
+  const down = (event: PointerEvent) => {
+    if (event.button === 0) flag.classList.add('is-pressed');
+  };
+  const up = () => flag.classList.remove('is-pressed');
+  const ups = ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture'] as const;
+  flag.addEventListener('pointerdown', down);
+  ups.forEach((type) => flag.addEventListener(type, up));
+  return () => {
+    flag.removeEventListener('pointerdown', down);
+    ups.forEach((type) => flag.removeEventListener(type, up));
+  };
+}

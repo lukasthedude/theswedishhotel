@@ -1,0 +1,78 @@
+/* The flag is a button: it answers a hover (desktop) and a press (any device).
+   Only transform and opacity change, so the browser composites it on the GPU.
+   At rest nothing applies and the flag sits on its whole pixels as before. */
+:root {
+  --flag-glow: 0 0 18px 1px rgba(255, 255, 255, 0.2);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --flag-glow: 0 5px 16px rgba(0, 0, 0, 0.16);
+  }
+}
+
+/* A pointer on desktop, no grey tap flash or text selection on mobile, and a
+   slightly larger, invisible touch target. */
+.flag {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  /* Leaving a state (hover off, press released) springs back with a slight overshoot. */
+  transition: transform 520ms cubic-bezier(0.3, 1.4, 0.55, 1);
+}
+
+.flag::before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+
+/* The glow is its own layer behind the fields: only its opacity changes. */
+.flag::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  box-shadow: var(--flag-glow);
+  opacity: 0;
+  transition: opacity 360ms cubic-bezier(0.42, 0, 0.58, 1);
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .flag:hover {
+    transform: scale(1.02);
+  }
+
+  .flag:hover::after {
+    opacity: 1;
+  }
+}
+
+/* Set by attachPress() in src/flag.ts on pointer down, for mouse and touch alike. */
+.flag.is-pressed {
+  transform: scale(0.97);
+  transition-duration: 110ms;
+  transition-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+.flag.is-pressed::after {
+  opacity: 0.55;
+}
+
+/* Reduced motion: no scaling, just the glow, and a light dim while pressed. */
+@media (prefers-reduced-motion: reduce) {
+  .flag,
+  .flag:hover,
+  .flag.is-pressed {
+    transform: none;
+    transition: opacity 200ms linear;
+  }
+
+  .flag.is-pressed {
+    opacity: 0.8;
+  }
+}

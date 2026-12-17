@@ -45,19 +45,3 @@
 .sweden-fill {
   fill: var(--map-fill);
 }
-
-/* The flag is the button: a pointer on desktop, no grey tap flash on mobile,
-   and a slightly larger, invisible touch target. */
-.flag {
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  -webkit-user-select: none;
-  user-select: none;
-  touch-action: manipulation;
-}
-
-.flag::before {
-  content: '';
-  position: absolute;
-  inset: -12px;
-}

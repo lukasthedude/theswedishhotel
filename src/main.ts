@@ -1,6 +1,7 @@
 import './style.css';
 import './sweden.css';
-import { createFlag, placeFlag, playIntro } from './flag';
+import './flag-press.css';
+import { attachPress, createFlag, placeFlag, playIntro } from './flag';
 import { followColorScheme } from './scheme';
 import { attachSwedenMap, createSwedenMap, placeMap } from './sweden';
 
@@ -17,6 +18,7 @@ const place = () => {
 };
 place();
 playIntro(flag);
+attachPress(flag);
 attachSwedenMap(flag, map);
 window.addEventListener('resize', place);
 // Re-place if the flag's own size changes (e.g. a different --u).
