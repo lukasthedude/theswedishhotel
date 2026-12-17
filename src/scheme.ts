@@ -14,7 +14,7 @@ export function syncIcons(doc: Document, light: boolean, icons: HTMLLinkElement[
     link.remove();
     const media = link.getAttribute('media');
     if (media && !media.includes(want)) continue;
-    if (!media) {
+    if (link.type === 'image/svg+xml') {
       // The SVG icon adapts itself; a new URL per appearance makes browsers
       // re-render it instead of reusing the cached tab icon.
       link.dataset.href ??= link.getAttribute('href')!;

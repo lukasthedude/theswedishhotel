@@ -104,10 +104,8 @@ describe('page', () => {
     for (const icon of [
       'favicon.svg',
       'favicon.ico',
-      'favicon-light.ico',
-      ...[32, 48, 96, 192].flatMap((size) => [`favicon-${size}.png`, `favicon-light-${size}.png`]),
+      ...[32, 48, 96, 192].map((size) => `favicon-${size}.png`),
       'apple-touch-icon.png',
-      'apple-touch-icon-light.png',
       'site.webmanifest',
     ]) {
       expect(html).toMatch(new RegExp(`href="/${icon.replace('.', '\\.')}\\?v=\\d+"`));
@@ -125,22 +123,24 @@ describe('page', () => {
     }
     // The vector SVG is the primary icon: it fits any size and comes last, so it wins ties.
     const iconLinks = [...html.matchAll(/<link rel="icon"[^>]*>/g)].map(([l]) => l);
-    expect(iconLinks.at(-1)).toBe('<link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=5" />');
+    expect(iconLinks.at(-1)).toBe('<link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=6" />');
     const body = html.slice(html.indexOf('<body>'));
     expect(body).not.toMatch(/Swedish Hotel/);
   });
 
-  it('follows the device appearance: theme colours and icons for dark and light', () => {
+  it('follows the device appearance: theme colours, and one icon set that adapts or always contrasts', () => {
     expect(html).toContain('<meta name="color-scheme" content="dark light" />');
     expect(html).toContain('<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />');
     expect(html).toContain('<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />');
     const links = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*>/g)].map(([l]) => l);
     for (const link of links) {
-      if (link.includes('favicon.svg')) expect(link).not.toContain('media=');
-      else if (link.includes('-light')) expect(link).toContain('media="(prefers-color-scheme: light)"');
-      else expect(link).toContain('media="(prefers-color-scheme: dark)"');
+      expect(link).not.toContain('media=');
+      expect(link).not.toContain('-light');
     }
-    expect(links).toHaveLength(13);
+    expect(links).toHaveLength(7);
+    for (const gone of ['favicon-light.ico', 'apple-touch-icon-light.png', ...[32, 48, 96, 192, 512].map((s) => `favicon-light-${s}.png`)]) {
+      expect(existsSync(`public/${gone}`)).toBe(false);
+    }
   });
 
   it('has link-preview metadata with absolute https URLs', () => {
@@ -226,81 +226,27 @@ describe('favicons', () => {
   });
 
   for (const [name, png] of Object.entries(icons)) {
-    it(`${name}: crisp white flag filling the tile edge to edge, with a clear cross`, () => {
+    it(`${name}: a plain, opaque, solid black square with nothing inside`, () => {
       const { size, px } = decodeIcon(png);
-      const white: [number, number][] = [];
       for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          const [r, g, b, a] = px(x, y);
-          expect(a).toBe(255); // square, opaque tile: no rounded corners
-          expect(r === g && g === b && (r === 0 || r === 255)).toBe(true); // crisp, no grey edges
-          if (r === 255) white.push([x, y]);
-        }
-      }
-      const xs = white.map(([x]) => x);
-      const ys = white.map(([, y]) => y);
-      const [minX, maxX, minY, maxY] = [Math.min(...new Set(xs)), Math.max(...new Set(xs)), Math.min(...new Set(ys)), Math.max(...new Set(ys))];
-      // Edge to edge: white reaches all four sides, in every corner.
-      expect([minX, maxX, minY, maxY]).toEqual([0, size - 1, 0, size - 1]);
-      for (const [x, y] of [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1]]) expect(px(x, y)[0]).toBe(255);
-      // Four separate fields: one black column and one black row cross the flag.
-      const [whiteCols, whiteRows] = [new Set(xs), new Set(ys)];
-      const crossCol = [...Array(size).keys()].filter(
-        (x) => x > Math.min(...whiteCols) && x < Math.max(...whiteCols) && !whiteCols.has(x),
-      );
-      const crossRow = [...Array(size).keys()].filter(
-        (y) => y > Math.min(...whiteRows) && y < Math.max(...whiteRows) && !whiteRows.has(y),
-      );
-      expect(crossCol.length).toBeGreaterThanOrEqual(1);
-      expect(crossRow.length).toBeGreaterThanOrEqual(1);
-      // Both bars exactly as thick as each other, and no heavier than the page flag's (14/112).
-      expect(crossCol.length).toBe(crossRow.length);
-      expect(crossCol.length / size).toBeGreaterThanOrEqual(0.12);
-      expect(crossCol.length / size).toBeLessThanOrEqual(14 / 112);
-      // The vertical bar keeps the flag's offset toward the hoist; the horizontal one is centred.
-      expect(crossCol[0]).toBeLessThan(size - 1 - crossCol.at(-1)!);
-      expect(crossRow[0]).toBe(size - 1 - crossRow.at(-1)!);
-    });
-  }
-
-  const light: Record<string, Buffer> = {
-    ...Object.fromEntries(SIZES.map((size) => [size, readFileSync(`public/favicon-light-${size}.png`)])),
-    180: readFileSync('public/apple-touch-icon-light.png'),
-  };
-  const lightIco = readFileSync('public/favicon-light.ico');
-  sizes.forEach((size, i) => {
-    const off = lightIco.readUInt32LE(6 + 16 * i + 12);
-    light[`ico ${size}`] = lightIco.subarray(off, off + lightIco.readUInt32LE(6 + 16 * i + 8));
-  });
-
-  for (const name of Object.keys(icons)) {
-    it(`${name} light: the exact inverse, a black flag on a white tile`, () => {
-      const dark = decodeIcon(icons[name]);
-      const inv = decodeIcon(light[name]);
-      expect(inv.size).toBe(dark.size);
-      for (let y = 0; y < dark.size; y++) {
-        for (let x = 0; x < dark.size; x++) {
-          const [r, g, b, a] = dark.px(x, y);
-          expect(inv.px(x, y)).toEqual([255 - r, 255 - g, 255 - b, a]);
-        }
+        for (let x = 0; x < size; x++) expect(px(x, y)).toEqual([0, 0, 0, 255]);
       }
     });
   }
 
-  it('switches the SVG icon to black on white in light mode', () => {
+  it('makes the SVG icon pitch black in light mode and plain white in dark mode', () => {
     const svg = readFileSync('public/favicon.svg', 'utf8');
-    expect(svg).toContain('@media (prefers-color-scheme: light){.t{fill:#fff}.f{fill:#000}}');
-    expect(svg).toContain('<rect class="t" width="32" height="32"');
-    expect(svg).toContain('<g class="f"');
+    expect(svg).toContain('<style>rect{fill:#000}@media (prefers-color-scheme: dark){rect{fill:#fff}}</style>');
   });
 
-  it('draws the SVG icon on the same crisp black square', () => {
+  it('draws the SVG icon as one solid, crisp, full-tile square with no detail inside', () => {
     const svg = readFileSync('public/favicon.svg', 'utf8');
     expect(svg).toContain('viewBox="0 0 32 32"');
     expect(svg).toContain('shape-rendering="crispEdges"');
-    expect(svg).toContain('width="32" height="32" fill="#000"/>');
+    expect(svg).toContain('<rect width="32" height="32" fill="#000"/>');
     expect(svg).not.toContain('rx=');
-    expect(svg.match(/<rect x=/g)).toHaveLength(4);
+    expect(svg.match(/<rect/g)).toHaveLength(1);
+    expect(svg).not.toMatch(/<(g|path|circle|polygon|text|image)\b/);
   });
 });
 
