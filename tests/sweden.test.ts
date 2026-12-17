@@ -184,4 +184,14 @@ describe('Sweden map', () => {
     expect(css).toMatch(/@media \(prefers-color-scheme: light\)/);
     expect(readFileSync('src/main.ts', 'utf8')).toMatch(/append\(map, flag\)/);
   });
+
+  it('light mode is just the line: no grey fill or shadow behind the map', () => {
+    const css = readFileSync('src/sweden.css', 'utf8');
+    const light = css.slice(css.indexOf('@media (prefers-color-scheme: light)'));
+    expect(light).toMatch(/--map-fill: transparent;/);
+    expect(light).toMatch(/--map-glow: transparent;/);
+    expect(light).toMatch(/\.sweden-line\s*{\s*filter: none;/);
+    // The light overrides come after the rules they override.
+    expect(css.indexOf('@media (prefers-color-scheme: light)')).toBeGreaterThan(css.indexOf('.sweden-fill {'));
+  });
 });
