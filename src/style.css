@@ -31,6 +31,9 @@ body {
   top: 0;
   width: calc(112 * var(--u));
   height: calc(74 * var(--u));
+  /* Fully opaque: the cross between the fields is painted in the page colour,
+     so nothing behind the flag (the Sweden outline) ever shows through it. */
+  background: var(--bg);
 }
 
 .flag-field {

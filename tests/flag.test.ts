@@ -259,6 +259,8 @@ describe('light mode', () => {
     expect(css).toMatch(/@media \(prefers-color-scheme: light\)\s*{\s*:root\s*{\s*--bg: #fff;\s*--fg: #000;\s*}\s*}/);
     expect(css).toMatch(/body\s*{[^}]*background: var\(--bg\);/);
     expect(css).toMatch(/\.flag-field\s*{[^}]*background: var\(--fg\);/);
+    // The flag is opaque: its cross is solid page colour, so the map behind never shows through.
+    expect(css).toMatch(/\.flag\s*{[^}]*background: var\(--bg\);/);
     const light = css.slice(css.indexOf('@media (prefers-color-scheme: light)'));
     expect(light.slice(0, light.indexOf('}\n}') + 3)).not.toMatch(/animation|transform|opacity|filter/);
   });
