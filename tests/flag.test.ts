@@ -160,7 +160,7 @@ describe('page', () => {
     const png = readFileSync('public/og-image.png');
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
-    // The preview image keeps its own 4 to 5 percent lift above center.
+    // The preview image's flag sits exactly in the centre, both ways.
     const [W, H] = [1200, 630];
     const idat: Buffer[] = [];
     for (let at = 8; at < png.length; ) {
@@ -170,20 +170,21 @@ describe('page', () => {
     }
     const raw = inflateSync(Buffer.concat(idat));
     const rows = [...Array(H).keys()].filter((y) => raw.subarray(y * (W + 1) + 1, (y + 1) * (W + 1)).includes(255));
-    const lift = (H - 1 - rows.at(-1)! - rows[0]) / 2 / H;
-    expect(lift).toBeGreaterThanOrEqual(0.04);
-    expect(lift).toBeLessThanOrEqual(0.05);
-    // ...and is drawn about 229px wide, with generous black around it...
+    expect(rows[0]).toBe(H - 1 - rows.at(-1)!);
     const cols = [...Array(W).keys()].filter((x) => rows.some((y) => raw[y * (W + 1) + 1 + x] === 255));
-    expect(cols.at(-1)! - cols[0] + 1).toBeGreaterThanOrEqual(228);
-    expect(cols.at(-1)! - cols[0] + 1).toBeLessThanOrEqual(238);
+    expect(cols[0]).toBe(W - 1 - cols.at(-1)!);
+    // ...drawn about 192x128, with generous black around it...
+    expect(cols.at(-1)! - cols[0] + 1).toBeGreaterThanOrEqual(186);
+    expect(cols.at(-1)! - cols[0] + 1).toBeLessThanOrEqual(198);
+    expect(rows.at(-1)! - rows[0] + 1).toBeGreaterThanOrEqual(124);
+    expect(rows.at(-1)! - rows[0] + 1).toBeLessThanOrEqual(132);
     // ...with a cross of two equally thick bars.
     const allCols = [...Array(cols.at(-1)! - cols[0] + 1).keys()].map((k) => cols[0] + k);
     const blackCols = allCols.filter((x) => !rows.some((y) => raw[y * (W + 1) + 1 + x] === 255));
     const allRows = [...Array(rows.at(-1)! - rows[0] + 1).keys()].map((k) => rows[0] + k);
     const gapRows = allRows.filter((y) => !raw.subarray(y * (W + 1) + 1 + cols[0], y * (W + 1) + 2 + cols.at(-1)!).includes(255));
     expect(blackCols.length).toBe(gapRows.length);
-    expect(blackCols.length).toBeGreaterThan(24);
+    expect(blackCols.length).toBeGreaterThan(20);
     expect(existsSync('public/og-video.mp4')).toBe(false);
   });
 

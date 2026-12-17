@@ -6,16 +6,18 @@ import { writeFileSync } from 'node:fs';
 
 const W = 1200;
 const H = 630;
-// px per flag unit: the 112x74 flag becomes about 229x151, leaving generous black around it
-const UNIT = 2.04;
+// px per flag unit: the 112x74 flag becomes 192x128, leaving generous black around it.
+// 1.72 also makes both leftover margins even, so the flag can sit exactly centred.
+const UNIT = 1.72;
 // The page's flag (src/flag.ts) in flag units: fields 34 and 64 wide, 30 tall,
 // with both cross bars 14 units. Each size is rounded once and laid out
 // cumulatively, so the two bars come out exactly the same thickness in pixels.
 const [left, bar, right, field] = [34, 14, 64, 30].map((u) => Math.round(u * UNIT));
 const [fw, fh] = [left + bar + right, field + bar + field];
-const ox = Math.round((W - fw) / 2);
-// Optical lift: 4.5% of the height above true center (the page itself now uses 1.5%).
-const oy = Math.round((H - fh) / 2 - H * 0.045);
+// Exactly centred both ways: no optical lift, and no half-pixel rounding.
+if ((W - fw) % 2 || (H - fh) % 2) throw new Error(`flag ${fw}x${fh} cannot be centred exactly`);
+const ox = (W - fw) / 2;
+const oy = (H - fh) / 2;
 const FIELDS = [
   [ox, oy, left, field],
   [ox + left + bar, oy, right, field],
