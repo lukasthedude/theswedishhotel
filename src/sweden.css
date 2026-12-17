@@ -1,10 +1,7 @@
 /* The Sweden outline behind the flag (src/sweden.ts). Kept apart from style.css,
    which stays animation-free: at rest this layer is simply not rendered. */
 :root {
-  --map-base: rgba(255, 255, 255, 0.34);
-  --map-shine: rgba(255, 255, 255, 0.92);
-  --map-glow: rgba(255, 255, 255, 0.28);
-  --map-fill: rgba(255, 255, 255, 0.025);
+  --map-line: rgba(255, 255, 255, 0.34);
 }
 
 .sweden {
@@ -20,34 +17,14 @@
   display: none;
 }
 
-.sweden-base {
-  stop-color: var(--map-base);
-}
-
-.sweden-shine {
-  stop-color: var(--map-shine);
-}
-
+/* One plain line: no glow, fill or moving light, so it rests cleanly once drawn. */
 .sweden-line {
+  stroke: var(--map-line);
   stroke-width: var(--stroke, 1.6px);
-  filter: drop-shadow(0 0 2.5px var(--map-glow));
 }
 
-.sweden-fill {
-  fill: var(--map-fill);
-}
-
-/* Light mode: the same thin line and passing light, in black on white. No fill
-   and no shadow: on white those read as a grey patch rather than a glow. */
 @media (prefers-color-scheme: light) {
   :root {
-    --map-base: rgba(0, 0, 0, 0.22);
-    --map-shine: rgba(0, 0, 0, 0.62);
-    --map-glow: transparent;
-    --map-fill: transparent;
-  }
-
-  .sweden-line {
-    filter: none;
+    --map-line: rgba(0, 0, 0, 0.22);
   }
 }

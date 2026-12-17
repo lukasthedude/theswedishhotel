@@ -57,16 +57,16 @@ describe('Sweden outline', () => {
 });
 
 describe('Sweden map', () => {
-  it('builds a hidden, decorative SVG: faint fill, gradient line, no heavy assets', () => {
+  it('builds a hidden, decorative SVG: one plain line, no fill, gradient or heavy assets', () => {
     const map = createSwedenMap();
     expect(map.getAttribute('viewBox')).toBe(SWEDEN_VIEWBOX);
     expect(map.hasAttribute('hidden')).toBe(true);
     expect(map.getAttribute('aria-hidden')).toBe('true');
-    expect(map.querySelectorAll('.sweden-fill path')).toHaveLength(3);
     const line = map.querySelector('.sweden-line')!;
     expect(line.getAttribute('fill')).toBe('none');
-    expect(line.getAttribute('stroke')).toBe('url(#sweden-shine)');
-    expect(map.querySelectorAll('image, foreignObject, video')).toHaveLength(0);
+    expect(map.querySelectorAll('path')).toHaveLength(3);
+    expect(line.querySelectorAll('path')).toHaveLength(3);
+    expect(map.querySelectorAll('defs, linearGradient, filter, image, foreignObject, video')).toHaveLength(0);
   });
 
   it('centres the map on the flag on whole pixels, with a 1px line at any size', () => {
@@ -120,35 +120,20 @@ describe('Sweden map', () => {
     expect(map.hasAttribute('hidden')).toBe(true);
   });
 
-  it('sweeps the light across once, the same in every browser, gone before the fade', async () => {
+  it('rests completely still between the draw and the retract: no shimmer or afterglow', async () => {
     const map = createSwedenMap();
-    record(map);
-    expect(map.querySelectorAll('animate, animateTransform, set')).toHaveLength(0);
+    const calls = record(map);
+    let frames = 0;
+    const clock = { ...win(false), performance, requestAnimationFrame: () => ++frames } as unknown as Window;
+    await playSwedenMap(map, clock);
     const { draw, hold } = MAP_TIMING;
-    let now = 0;
-    const queue: FrameRequestCallback[] = [];
-    const clock = {
-      ...win(false),
-      performance: { now: () => now },
-      requestAnimationFrame: (cb: FrameRequestCallback) => queue.push(cb),
-      cancelAnimationFrame: () => {},
-    } as unknown as Window;
-    const shine = map.querySelector('#sweden-shine')!;
-    const play = playSwedenMap(map, clock);
-    const xs: number[] = [];
-    const read = () => xs.push(Number(/translate\(([-\d.]+)/.exec(shine.getAttribute('gradientTransform')!)![1]));
-    read();
-    for (now = 100; queue.length; now += 100) {
-      queue.shift()!(now);
-      read();
+    for (const { opts } of calls) {
+      const start = opts.delay ?? 0;
+      const end = start + (opts.duration as number);
+      expect(end <= draw || start >= draw + hold).toBe(true);
     }
-    await play;
-    // One pass: always moving forward, never jumping back for a second round.
-    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThanOrEqual(xs[i - 1]);
-    expect(xs[0]).toBeLessThan(0);
-    expect(xs.at(-1)).toBeGreaterThan(0);
-    // It finishes exactly as the hold ends and the retract begins.
-    expect(now - 100).toBe(draw + hold);
+    expect(frames).toBe(0);
+    expect(map.querySelectorAll('animate, animateTransform, set')).toHaveLength(0);
   });
 
   it('is a simple fade for reduced motion', async () => {
@@ -185,13 +170,10 @@ describe('Sweden map', () => {
     expect(readFileSync('src/main.ts', 'utf8')).toMatch(/append\(map, flag\)/);
   });
 
-  it('light mode is just the line: no grey fill or shadow behind the map', () => {
+  it('is just a plain line in both modes: no glow, shadow, fill or gradient', () => {
     const css = readFileSync('src/sweden.css', 'utf8');
-    const light = css.slice(css.indexOf('@media (prefers-color-scheme: light)'));
-    expect(light).toMatch(/--map-fill: transparent;/);
-    expect(light).toMatch(/--map-glow: transparent;/);
-    expect(light).toMatch(/\.sweden-line\s*{\s*filter: none;/);
-    // The light overrides come after the rules they override.
-    expect(css.indexOf('@media (prefers-color-scheme: light)')).toBeGreaterThan(css.indexOf('.sweden-fill {'));
+    expect(css).not.toMatch(/filter:|shadow\(|gradient|stop-color|--map-(glow|shine|fill)|animation:|@keyframes/);
+    expect(css).toMatch(/\.sweden-line\s*{\s*stroke: var\(--map-line\);/);
+    expect(css.match(/--map-line: rgba\(/g)).toHaveLength(2);
   });
 });

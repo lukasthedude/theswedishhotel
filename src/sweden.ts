@@ -1,5 +1,5 @@
-// Click the flag: an outline of Sweden traces itself behind it in a thin,
-// shimmering soft grey, holds for a moment, then retracts and fades away.
+// Click the flag: an outline of Sweden traces itself behind it in a thin, soft
+// grey, rests perfectly still for a moment, then retracts and fades away.
 import { SWEDEN_PATHS, SWEDEN_VIEWBOX } from './sweden-outline';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -26,7 +26,7 @@ export const MAP_TIMING = {
   fade: 600,
 } as const;
 
-/** Builds the (hidden) map: one SVG with a faint fill, the outline and its moving light. */
+/** Builds the (hidden) map: one SVG with nothing but the outline. */
 export function createSwedenMap(doc: Document = document): SVGSVGElement {
   const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}) => {
     const node = doc.createElementNS(SVG, tag);
@@ -37,53 +37,12 @@ export function createSwedenMap(doc: Document = document): SVGSVGElement {
   const svg = el('svg', { class: 'sweden', viewBox: SWEDEN_VIEWBOX, 'aria-hidden': 'true', focusable: 'false' });
   svg.setAttribute('hidden', '');
 
-  // A soft light band sweeping diagonally across the line, top-left to bottom-right.
-  const shine = el('linearGradient', {
-    id: 'sweden-shine',
-    gradientUnits: 'userSpaceOnUse',
-    x1: 0,
-    y1: 0,
-    x2: MAP_W,
-    y2: MAP_H,
-  });
-  [0, 0.4, 0.5, 0.6, 1].forEach((offset) => {
-    shine.appendChild(el('stop', { offset, class: offset === 0.5 ? 'sweden-shine' : 'sweden-base' }));
-  });
-  const defs = el('defs');
-  defs.appendChild(shine);
-  svg.appendChild(defs);
-
-  const fill = el('g', { class: 'sweden-fill' });
-  const line = el('g', { class: 'sweden-line', fill: 'none', stroke: 'url(#sweden-shine)' });
+  const line = el('g', { class: 'sweden-line', fill: 'none' });
   for (const [name, d] of Object.entries(SWEDEN_PATHS)) {
-    fill.appendChild(el('path', { d }));
     line.appendChild(el('path', { d, 'data-shape': name, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
   }
-  svg.append(fill, line);
+  svg.append(line);
   return svg;
-}
-
-/** Where the light band sits at progress t (0 = above the top-left, 1 = past the bottom-right). */
-export function sweepTransform(t: number): string {
-  const k = (t - 0.5) * 1.4;
-  return `translate(${(k * MAP_W).toFixed(1)} ${(k * MAP_H).toFixed(1)})`;
-}
-
-/**
- * Moves the light band across the outline exactly once, timed so it leaves the
- * map as the hold ends: no second pass ever overlaps the fade. Driven by
- * requestAnimationFrame rather than SVG animation so every browser plays it alike.
- */
-function sweepOnce(shine: Element, duration: number, win: Window): () => void {
-  let frame = 0;
-  const start = win.performance.now();
-  const step = (now: number) => {
-    const t = Math.min((now - start) / duration, 1);
-    shine.setAttribute('gradientTransform', sweepTransform((1 - Math.cos(Math.PI * t)) / 2));
-    if (t < 1) frame = win.requestAnimationFrame(step);
-  };
-  step(start);
-  return () => win.cancelAnimationFrame(frame);
 }
 
 /** Sizes the map and centres it on the flag, on whole CSS pixels, with a constant 1px line. */
@@ -103,16 +62,12 @@ const reducedMotion = (win: Window) => !!win.matchMedia?.('(prefers-reduced-moti
 
 /**
  * Plays the whole effect once and resolves when the map is hidden again.
- * Animates only stroke-dashoffset on the line, and opacity and transform on
- * whole layers.
+ * Animates only stroke-dashoffset on the line, and opacity and transform on the
+ * whole map. Between the draw and the retract nothing moves or changes at all.
  */
 export async function playSwedenMap(map: SVGSVGElement, win: Window = window): Promise<void> {
   const { draw, islandsAt, hold, retract, easing, fade } = MAP_TIMING;
-  const line = map.querySelector<SVGGElement>('.sweden-line')!;
-  const fill = map.querySelector<SVGGElement>('.sweden-fill')!;
-  const paths = [...line.querySelectorAll<SVGPathElement>('path')];
-  const shine = map.querySelector('#sweden-shine');
-  let stopSweep = () => {};
+  const paths = [...map.querySelectorAll<SVGPathElement>('.sweden-line path')];
   map.removeAttribute('hidden');
 
   const animations: Animation[] = [];
@@ -146,17 +101,14 @@ export async function playSwedenMap(map: SVGSVGElement, win: Window = window): P
         fill: 'forwards',
       });
     }
-    run(fill, [{ opacity: 0 }, { opacity: 1 }], { duration: draw * 0.4, delay: draw * 0.7 });
     run(map, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.99)' }], {
       duration: retract,
       delay: end,
       fill: 'forwards',
     });
-    if (shine && 'requestAnimationFrame' in win) stopSweep = sweepOnce(shine, end, win);
   }
 
   await Promise.all(animations.map((a) => a.finished.catch(() => undefined)));
-  stopSweep();
   map.setAttribute('hidden', '');
   for (const anim of animations) anim.cancel();
 }
