@@ -21,7 +21,6 @@ export const MAP_TIMING = {
   islandsAt: 0.55,
   hold: 2600,
   retract: 1500,
-  shimmer: 2800,
   easing: 'cubic-bezier(0.42, 0, 0.58, 1)',
   /** prefers-reduced-motion: the whole outline simply fades in, holds and fades out. */
   fade: 600,
@@ -50,16 +49,6 @@ export function createSwedenMap(doc: Document = document): SVGSVGElement {
   [0, 0.4, 0.5, 0.6, 1].forEach((offset) => {
     shine.appendChild(el('stop', { offset, class: offset === 0.5 ? 'sweden-shine' : 'sweden-base' }));
   });
-  const sweep = el('animateTransform', {
-    attributeName: 'gradientTransform',
-    type: 'translate',
-    from: `${-MAP_W * 0.7} ${-MAP_H * 0.7}`,
-    to: `${MAP_W * 0.7} ${MAP_H * 0.7}`,
-    dur: `${MAP_TIMING.shimmer}ms`,
-    begin: 'indefinite',
-    repeatCount: 'indefinite',
-  });
-  shine.appendChild(sweep);
   const defs = el('defs');
   defs.appendChild(shine);
   svg.appendChild(defs);
@@ -72,6 +61,29 @@ export function createSwedenMap(doc: Document = document): SVGSVGElement {
   }
   svg.append(fill, line);
   return svg;
+}
+
+/** Where the light band sits at progress t (0 = above the top-left, 1 = past the bottom-right). */
+export function sweepTransform(t: number): string {
+  const k = (t - 0.5) * 1.4;
+  return `translate(${(k * MAP_W).toFixed(1)} ${(k * MAP_H).toFixed(1)})`;
+}
+
+/**
+ * Moves the light band across the outline exactly once, timed so it leaves the
+ * map as the hold ends: no second pass ever overlaps the fade. Driven by
+ * requestAnimationFrame rather than SVG animation so every browser plays it alike.
+ */
+function sweepOnce(shine: Element, duration: number, win: Window): () => void {
+  let frame = 0;
+  const start = win.performance.now();
+  const step = (now: number) => {
+    const t = Math.min((now - start) / duration, 1);
+    shine.setAttribute('gradientTransform', sweepTransform((1 - Math.cos(Math.PI * t)) / 2));
+    if (t < 1) frame = win.requestAnimationFrame(step);
+  };
+  step(start);
+  return () => win.cancelAnimationFrame(frame);
 }
 
 /** Sizes the map and centres it on the flag, on whole CSS pixels, with a constant 1px line. */
@@ -99,7 +111,8 @@ export async function playSwedenMap(map: SVGSVGElement, win: Window = window): P
   const line = map.querySelector<SVGGElement>('.sweden-line')!;
   const fill = map.querySelector<SVGGElement>('.sweden-fill')!;
   const paths = [...line.querySelectorAll<SVGPathElement>('path')];
-  const sweep = map.querySelector('animateTransform') as (SVGAnimationElement & Partial<SVGAnimationElement>) | null;
+  const shine = map.querySelector('#sweden-shine');
+  let stopSweep = () => {};
   map.removeAttribute('hidden');
 
   const animations: Animation[] = [];
@@ -139,11 +152,11 @@ export async function playSwedenMap(map: SVGSVGElement, win: Window = window): P
       delay: end,
       fill: 'forwards',
     });
-    sweep?.beginElement?.();
+    if (shine && 'requestAnimationFrame' in win) stopSweep = sweepOnce(shine, end, win);
   }
 
   await Promise.all(animations.map((a) => a.finished.catch(() => undefined)));
-  sweep?.endElement?.();
+  stopSweep();
   map.setAttribute('hidden', '');
   for (const anim of animations) anim.cancel();
 }

@@ -120,6 +120,37 @@ describe('Sweden map', () => {
     expect(map.hasAttribute('hidden')).toBe(true);
   });
 
+  it('sweeps the light across once, the same in every browser, gone before the fade', async () => {
+    const map = createSwedenMap();
+    record(map);
+    expect(map.querySelectorAll('animate, animateTransform, set')).toHaveLength(0);
+    const { draw, hold } = MAP_TIMING;
+    let now = 0;
+    const queue: FrameRequestCallback[] = [];
+    const clock = {
+      ...win(false),
+      performance: { now: () => now },
+      requestAnimationFrame: (cb: FrameRequestCallback) => queue.push(cb),
+      cancelAnimationFrame: () => {},
+    } as unknown as Window;
+    const shine = map.querySelector('#sweden-shine')!;
+    const play = playSwedenMap(map, clock);
+    const xs: number[] = [];
+    const read = () => xs.push(Number(/translate\(([-\d.]+)/.exec(shine.getAttribute('gradientTransform')!)![1]));
+    read();
+    for (now = 100; queue.length; now += 100) {
+      queue.shift()!(now);
+      read();
+    }
+    await play;
+    // One pass: always moving forward, never jumping back for a second round.
+    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThanOrEqual(xs[i - 1]);
+    expect(xs[0]).toBeLessThan(0);
+    expect(xs.at(-1)).toBeGreaterThan(0);
+    // It finishes exactly as the hold ends and the retract begins.
+    expect(now - 100).toBe(draw + hold);
+  });
+
   it('is a simple fade for reduced motion', async () => {
     const map = createSwedenMap();
     const calls = record(map);
