@@ -1,0 +1,63 @@
+/* The Sweden outline behind the flag (src/sweden.ts). Kept apart from style.css,
+   which stays animation-free: at rest this layer is simply not rendered. */
+:root {
+  --map-base: rgba(255, 255, 255, 0.34);
+  --map-shine: rgba(255, 255, 255, 0.92);
+  --map-glow: rgba(255, 255, 255, 0.28);
+  --map-fill: rgba(255, 255, 255, 0.025);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --map-base: rgba(0, 0, 0, 0.26);
+    --map-shine: rgba(0, 0, 0, 0.7);
+    --map-glow: rgba(0, 0, 0, 0.12);
+    --map-fill: rgba(0, 0, 0, 0.02);
+  }
+}
+
+.sweden {
+  position: fixed;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.sweden[hidden] {
+  display: none;
+}
+
+.sweden-base {
+  stop-color: var(--map-base);
+}
+
+.sweden-shine {
+  stop-color: var(--map-shine);
+}
+
+.sweden-line {
+  stroke-width: var(--stroke, 1.6px);
+  filter: drop-shadow(0 0 2.5px var(--map-glow));
+}
+
+.sweden-fill {
+  fill: var(--map-fill);
+}
+
+/* The flag is the button: a pointer on desktop, no grey tap flash on mobile,
+   and a slightly larger, invisible touch target. */
+.flag {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.flag::before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
